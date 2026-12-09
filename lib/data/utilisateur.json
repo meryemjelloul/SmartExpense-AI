@@ -1,0 +1,13 @@
+{
+  "versionSchema": "1.0.0",
+  "utilisateur": {
+    "id": "user_demo_001",
+    "prenom": "Meryem",
+    "devise": "MAD",
+    "codePays": "MA",
+    "dateCreation": "2026-12-09T10:00:00Z",
+    "email": "meryem.exemple@email.com",
+    "motDePasseHash": null,
+    "fournisseurAuthentification": "firebase_auth"
+  }
+}

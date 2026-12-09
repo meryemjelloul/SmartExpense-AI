@@ -1,0 +1,17 @@
+{
+  "versionSchema": "1.0.0",
+  "defisEconomie": [
+    {
+      "id": "challenge_100_week",
+      "utilisateurId": "user_demo_001",
+      "titre": "Défi 100 MAD",
+      "description": "Économiser 100 MAD en une semaine",
+      "objectifMAD": 100.0,
+      "progressionMAD": 60.0,
+      "dateDebut": "2026-12-07",
+      "dateFin": "2026-12-14",
+      "statut": "actif",
+      "dateCreation": "2026-12-07T08:00:00Z"
+    }
+  ]
+}

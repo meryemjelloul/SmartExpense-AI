@@ -1,0 +1,12 @@
+{
+  "versionSchema": "1.0.0",
+  "parametres": {
+    "utilisateurId": "user_demo_001",
+    "modeEtudiant": true,
+    "notificationsActivees": true,
+    "deviseParDefaut": "MAD",
+    "langue": "fr",
+    "ecranAccueilVu": true,
+    "dateModification": "2026-12-09T12:00:00Z"
+  }
+}

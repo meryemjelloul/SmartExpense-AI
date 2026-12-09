@@ -1,0 +1,40 @@
+{
+  "versionSchema": "1.0.0",
+  "categories": [
+    {
+      "id": "cat_food",
+      "nom": "Alimentation",
+      "icone": "restaurant",
+      "couleur": "#F5A623",
+      "estActif": true
+    },
+    {
+      "id": "cat_transport",
+      "nom": "Transport",
+      "icone": "directions_bus",
+      "couleur": "#2878F0",
+      "estActif": true
+    },
+    {
+      "id": "cat_studies",
+      "nom": "Études",
+      "icone": "school",
+      "couleur": "#7A5AF8",
+      "estActif": true
+    },
+    {
+      "id": "cat_leisure",
+      "nom": "Loisirs",
+      "icone": "sports_esports",
+      "couleur": "#00CFA5",
+      "estActif": true
+    },
+    {
+      "id": "cat_other",
+      "nom": "Autre",
+      "icone": "category",
+      "couleur": "#718096",
+      "estActif": true
+    }
+  ]
+}

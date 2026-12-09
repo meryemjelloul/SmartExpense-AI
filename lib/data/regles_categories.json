@@ -1,0 +1,33 @@
+{
+  "versionSchema": "1.0.0",
+  "reglesCategories": [
+    {
+      "id": "rule_taxi",
+      "motCle": "taxi",
+      "categorieId": "cat_transport",
+      "priorite": 10,
+      "estActif": true
+    },
+    {
+      "id": "rule_bus",
+      "motCle": "bus",
+      "categorieId": "cat_transport",
+      "priorite": 9,
+      "estActif": true
+    },
+    {
+      "id": "rule_restaurant",
+      "motCle": "restaurant",
+      "categorieId": "cat_food",
+      "priorite": 8,
+      "estActif": true
+    },
+    {
+      "id": "rule_livre",
+      "motCle": "livre",
+      "categorieId": "cat_studies",
+      "priorite": 7,
+      "estActif": true
+    }
+  ]
+}

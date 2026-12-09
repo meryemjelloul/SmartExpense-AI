@@ -1,0 +1,20 @@
+{
+  "versionSchema": "1.0.0",
+  "budgets": [
+    {
+      "id": "budget_2026_12",
+      "utilisateurId": "user_demo_001",
+      "mois": "2026-12",
+      "plafondMensuelMAD": 1500.0,
+      "plafondHebdomadaireMAD": 400.0,
+      "plafondsParCategorie": {
+        "cat_food": 500.0,
+        "cat_transport": 300.0,
+        "cat_studies": 200.0
+      },
+      "seuilAlertePourcentage": 80,
+      "dateCreation": "2026-12-01T08:00:00Z",
+      "dateModification": "2026-12-01T08:00:00Z"
+    }
+  ]
+}
