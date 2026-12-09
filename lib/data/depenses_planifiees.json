@@ -1,0 +1,17 @@
+{
+  "versionSchema": "1.0.0",
+  "depensesPlanifiees": [
+    {
+      "id": "plan_demo_001",
+      "utilisateurId": "user_demo_001",
+      "description": "Achat de livres",
+      "montantMAD": 250.0,
+      "datePrevue": "2026-12-15",
+      "categorieId": "cat_studies",
+      "statut": "prevue",
+      "depenseConvertieId": null,
+      "dateCreation": "2026-12-09T11:00:00Z",
+      "dateModification": "2026-12-09T11:00:00Z"
+    }
+  ]
+}

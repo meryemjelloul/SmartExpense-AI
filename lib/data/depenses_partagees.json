@@ -1,0 +1,37 @@
+{
+  "versionSchema": "1.0.0",
+  "depensesPartagees": [
+    {
+      "id": "share_demo_001",
+      "utilisateurId": "user_demo_001",
+      "titre": "Sortie entre amis",
+      "totalMAD": 120.0,
+      "date": "2026-12-08",
+      "categorieId": "cat_leisure",
+      "payeurParticipantId": "p1",
+      "participants": [
+        {
+          "participantId": "p1",
+          "nomAffiche": "Meryem",
+          "partMAD": 40.0,
+          "rembourseMAD": 0.0
+        },
+        {
+          "participantId": "p2",
+          "nomAffiche": "Sara",
+          "partMAD": 40.0,
+          "rembourseMAD": 40.0
+        },
+        {
+          "participantId": "p3",
+          "nomAffiche": "Amine",
+          "partMAD": 40.0,
+          "rembourseMAD": 0.0
+        }
+      ],
+      "statut": "partiellement_reglee",
+      "dateCreation": "2026-12-08T20:00:00Z",
+      "dateModification": "2026-12-09T08:00:00Z"
+    }
+  ]
+}

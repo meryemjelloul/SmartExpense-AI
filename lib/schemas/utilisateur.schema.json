@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "titre": "user",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "user"
+  ],
+  "properties": {
+    "versionSchema": {
+      "type": "string"
+    },
+    "utilisateur": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "firstName",
+        "currency",
+        "countryCode",
+        "createdAt",
+        "email",
+        "fournisseurAuthentification"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prenom": {
+          "type": "string",
+          "minLength": 1
+        },
+        "devise": {
+          "const": "MAD"
+        },
+        "codePays": {
+          "const": "MA"
+        },
+        "dateCreation": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "motDePasseHash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Ne jamais stocker un mot de passe en clair. Avec Firebase Auth, laisser null et déléguer la gestion du mot de passe à Firebase."
+        },
+        "fournisseurAuthentification": {
+          "enum": [
+            "firebase_auth",
+            "backend_personnalise"
+          ]
+        }
+      }
+    }
+  }
+}
