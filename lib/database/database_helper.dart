@@ -2,16 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
-/// Base SQLite COMMUNE aux 4 membres (structure = document de la base de données).
-/// Une seule personne l'écrit/valide, les autres copient le même fichier.
 class DatabaseHelper {
   DatabaseHelper._();
   static final DatabaseHelper instance = DatabaseHelper._();
 
-  /// Compteur incrémenté à chaque modification (ajout/modif/suppression de
-  /// dépense, changement de budget...). Le Dashboard l'écoute pour se
-  /// rafraîchir tout seul. Les autres membres doivent appeler
-  /// DatabaseHelper.notifyChange() après leurs INSERT/UPDATE/DELETE.
   static final ValueNotifier<int> dataVersion = ValueNotifier<int>(0);
   static void notifyChange() => dataVersion.value++;
 
@@ -28,13 +22,12 @@ class DatabaseHelper {
     return openDatabase(
       path,
       version: 1,
-      // Obligatoire à chaque ouverture, sinon les clés étrangères sont ignorées.
+
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _onCreate,
     );
   }
 
-  // Ordre imposé par le document : categories -> budgets -> depenses -> regles.
   Future<void> _onCreate(Database db, int version) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS categories (
@@ -74,7 +67,6 @@ class DatabaseHelper {
           ON UPDATE CASCADE ON DELETE RESTRICT
       )''');
 
-    // --- Données de référence (insérées UNE seule fois, dans onCreate) ---
     await db.execute('''
       INSERT OR IGNORE INTO categories (nom_categorie, icone, couleur, active) VALUES
       ('Transport','directions_bus','#2878F0',1),
@@ -89,8 +81,7 @@ class DatabaseHelper {
       INSERT OR IGNORE INTO budgets (mois, montant_limite) VALUES
       ('2026-12',1500),('2027-01',1800),('2027-02',1600)''');
 
-    // Dictionnaire minimal : le membre « classification » complète la liste
-    // avec celle du document de la base de données.
+
     await db.execute('''
       INSERT OR IGNORE INTO regles_categorisation (mot_cle, id_categorie) VALUES
       ('taxi',(SELECT id_categorie FROM categories WHERE nom_categorie='Transport')),

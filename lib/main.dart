@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'screens/main_screen.dart';
+import 'screens/dashboard_screen.dart';
+import 'screens/expenses/expense_form_screen.dart';
 import 'utils/app_colors.dart';
 
-// main.dart ne contient que le démarrage : MainScreen gère la navigation.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const SmartExpenseApp());
@@ -25,7 +25,7 @@ class SmartExpenseApp extends StatelessWidget {
           secondary: AppColors.emerald,
         ),
       ),
-      home: const MainScreen(),
+      home: const ExpenseFormScreen(),
     );
   }
 }
