@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
-import '../models/expense.dart';
 import '../services/budget_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/category_icons.dart';
@@ -8,121 +7,95 @@ import '../utils/format.dart';
 import '../widgets/budget_card.dart';
 import '../widgets/edit_budget_dialog.dart';
 
-/// Écran « Accueil » : budget du mois, total dépensé, reste, catégories
-/// principales, alerte de dépassement. (Membre : Dashboard et budget)
+/// Écran « Accueil » : budget du mois, total dépensé, reste estimé,
+/// catégories principales, alerte de dépassement.
 class DashboardScreen extends StatefulWidget {
-  final String userName;
-
-  /// Branchés par la personne qui assemble la navigation (main.dart).
-  final VoidCallback? onSeeAllExpenses;
+  /// Branché plus tard par la personne qui assemble la navigation.
   final VoidCallback? onSeeAllCategories;
 
-  const DashboardScreen({
-    super.key,
-    this.userName = 'Chaymae',
-    this.onSeeAllExpenses,
-    this.onSeeAllCategories,
-  });
+  const DashboardScreen({super.key, this.onSeeAllCategories});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  late Future<DashboardData> _future;
-
-  String get _mois => BudgetService.monthKey(DateTime.now());
+  DashboardData? data; // null tant que les données ne sont pas chargées
 
   @override
   void initState() {
     super.initState();
-    _future = BudgetService.loadDashboard(_mois);
-    // Se recharge dès qu'une dépense/un budget change n'importe où dans l'app.
-    DatabaseHelper.dataVersion.addListener(_reload);
+    loadData();
+    // Quand un autre écran modifie la base (ajout d'une dépense...),
+    // dataVersion change et on recharge (ValueNotifier, séance 8).
+    DatabaseHelper.dataVersion.addListener(loadData);
   }
 
   @override
   void dispose() {
-    DatabaseHelper.dataVersion.removeListener(_reload);
+    DatabaseHelper.dataVersion.removeListener(loadData);
     super.dispose();
   }
 
-  void _reload() {
+  Future<void> loadData() async {
+    final mois = BudgetService.monthKey(DateTime.now());
+    final result = await BudgetService.loadDashboard(mois);
     if (!mounted) return;
-    setState(() => _future = BudgetService.loadDashboard(_mois));
-  }
-
-  Future<void> _editBudget(DashboardData data) async {
-    await showEditBudgetDialog(context,
-        mois: data.mois, current: data.budget?.montantLimite);
-    // Pas besoin de recharger ici : saveBudget() appelle notifyChange().
+    setState(() {
+      data = result;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final d = data;
+    if (d == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator(color: AppColors.emerald)),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: FutureBuilder<DashboardData>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(
-                child: CircularProgressIndicator(color: AppColors.emerald));
-          }
-          if (snap.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('Erreur de chargement : ${snap.error}',
-                    textAlign: TextAlign.center),
-              ),
-            );
-          }
-          final data = snap.data!;
-          return RefreshIndicator(
-            color: AppColors.emerald,
-            onRefresh: () async {
-              _reload();
-              await _future;
-            },
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
-              children: [
-                _buildHeader(data),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      BudgetCard(data: data, onEdit: () => _editBudget(data)),
-                      BudgetAlertBanner(data: data),
-                      const SizedBox(height: 22),
-                      _sectionTitle('Catégories principales',
-                          onSeeAll: widget.onSeeAllCategories),
-                      const SizedBox(height: 10),
-                      _buildCategories(data),
-                      const SizedBox(height: 22),
-                      _sectionTitle('Transactions récentes',
-                          onSeeAll: widget.onSeeAllExpenses),
-                      const SizedBox(height: 10),
-                      _buildRecent(data),
-                      const SizedBox(height: 22),
-                      _buildAdvice(data),
-                    ],
+      body: RefreshIndicator(
+        color: AppColors.emerald,
+        onRefresh: loadData,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          children: [
+            buildHeader(d),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  BudgetCard(
+                    data: d,
+                    onEdit: () {
+                      showEditBudgetDialog(
+                        context,
+                        mois: d.mois,
+                        current: d.budget?.montantLimite,
+                      );
+                    },
                   ),
-                ),
-              ],
+                  BudgetAlertBanner(data: d),
+                  const SizedBox(height: 22),
+                  buildCategoriesTitle(),
+                  const SizedBox(height: 10),
+                  buildCategories(d),
+                ],
+              ),
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
 
-  // ---------- En-tête : logo, cloche, message de bienvenue ----------
-  Widget _buildHeader(DashboardData data) {
-    final hasAlert = data.alerte != null;
+  // ---------- En-tête : logo, cloche, bienvenue ----------
+  Widget buildHeader(DashboardData d) {
     return Container(
       padding: EdgeInsets.fromLTRB(
           20, MediaQuery.of(context).padding.top + 12, 20, 24),
@@ -144,32 +117,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       fontSize: 18,
                       fontWeight: FontWeight.bold)),
               const Spacer(),
-              Stack(
-                children: [
-                  IconButton(
-                    tooltip: 'Notifications',
-                    onPressed: () => _showAlerts(data),
-                    icon: const Icon(Icons.notifications_none,
-                        color: Colors.white, size: 28),
-                  ),
-                  if (hasAlert)
-                    Positioned(
-                      right: 10,
-                      top: 10,
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: const BoxDecoration(
-                            color: AppColors.expense, shape: BoxShape.circle),
-                      ),
-                    ),
-                ],
+              IconButton(
+                tooltip: 'Notifications',
+                onPressed: () => showAlerts(d),
+                icon: Icon(
+                  d.alerte == null
+                      ? Icons.notifications_none
+                      : Icons.notifications_active,
+                  color: Colors.white,
+                  size: 28,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Text('Bonjour ${widget.userName} 👋',
-              style: const TextStyle(
+          const Text('Bonjour 👋',
+              style: TextStyle(
                   color: Colors.white,
                   fontSize: 24,
                   fontWeight: FontWeight.bold)),
@@ -181,12 +144,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  void _showAlerts(DashboardData data) {
+  // ---------- Cloche : affiche l'alerte du budget ----------
+  void showAlerts(DashboardData d) {
     showModalBottomSheet(
       context: context,
       backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -199,37 +161,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     fontSize: 18,
                     fontWeight: FontWeight.bold)),
             const SizedBox(height: 14),
-            if (data.alerte == null)
-              const Text('Aucune alerte : votre budget est sous contrôle ✅',
-                  style: TextStyle(color: AppColors.textSecondary))
-            else
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                    data.depasse ? Icons.error : Icons.warning_amber_rounded,
-                    color: budgetStatusColor(data)),
-                title: Text(data.alerte!,
-                    style: const TextStyle(color: AppColors.textPrimary)),
-                subtitle: Text(monthLabel(data.mois)),
-              ),
+            Text(d.alerte ?? 'Aucune alerte : votre budget est sous contrôle.',
+                style: const TextStyle(color: AppColors.textPrimary)),
           ],
         ),
       ),
     );
   }
 
-  Widget _sectionTitle(String title, {VoidCallback? onSeeAll}) {
+  // ---------- Catégories principales ----------
+  Widget buildCategoriesTitle() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(title,
-            style: const TextStyle(
+        const Text('Catégories principales',
+            style: TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 17,
                 fontWeight: FontWeight.bold)),
-        if (onSeeAll != null)
+        if (widget.onSeeAllCategories != null)
           GestureDetector(
-            onTap: onSeeAll,
+            onTap: widget.onSeeAllCategories,
             child: const Text('Voir tout →',
                 style: TextStyle(
                     color: AppColors.cyan, fontWeight: FontWeight.w600)),
@@ -238,19 +190,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ---------- Catégories principales ----------
-  Widget _buildCategories(DashboardData data) {
-    if (data.topCategories.isEmpty) {
-      return _emptyState('Aucune dépense ce mois-ci');
+  Widget buildCategories(DashboardData d) {
+    if (d.topCategories.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Text('Aucune dépense ce mois-ci',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textSecondary)),
+      );
     }
+
     return SizedBox(
       height: 112,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: data.topCategories.length,
+        itemCount: d.topCategories.length,
         separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (_, i) {
-          final c = data.topCategories[i];
+        itemBuilder: (context, index) {
+          final c = d.topCategories[index];
           final color = AppColors.fromHex(c.couleur);
           return Container(
             width: 104,
@@ -284,138 +247,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           );
         },
       ),
-    );
-  }
-
-  // ---------- Transactions récentes ----------
-  Widget _buildRecent(DashboardData data) {
-    if (data.recentes.isEmpty) return _emptyState('Aucune transaction');
-    return Column(
-      children: data.recentes.map(_expenseTile).toList(),
-    );
-  }
-
-  Widget _expenseTile(Expense e) {
-    final color = AppColors.fromHex(e.couleur);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: color.withOpacity(0.15),
-            child: Icon(iconFromName(e.icone), color: color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(e.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600)),
-                Text('${formatDate(e.dateDepense)} • ${e.nomCategorie ?? ''}',
-                    style: const TextStyle(
-                        color: AppColors.textSecondary, fontSize: 12)),
-              ],
-            ),
-          ),
-          Text('- ${formatMad(e.montant)}',
-              style: const TextStyle(
-                  color: AppColors.expense, fontWeight: FontWeight.bold)),
-        ],
-      ),
-    );
-  }
-
-  // ---------- Conseil IA (simulation locale) ----------
-  String _advice(DashboardData d) {
-    if (!d.hasBudget) {
-      return 'Définissez un budget mensuel pour recevoir des conseils.';
-    }
-    if (d.depasse) {
-      return 'Budget dépassé : limitez les dépenses non essentielles.';
-    }
-    if (d.proche) {
-      return 'Vous approchez de votre limite, ralentissez vos achats.';
-    }
-    if (d.topCategories.isNotEmpty && d.totalDepenses > 0) {
-      final top = d.topCategories.first;
-      final part = top.total / d.totalDepenses * 100;
-      if (part > 50) {
-        return '${top.nom} représente ${part.toStringAsFixed(0)}% de vos '
-            'dépenses : surveillez cette catégorie.';
-      }
-    }
-    return 'Vous êtes sur la bonne voie ! Continuez à bien gérer votre budget.';
-  }
-
-  Widget _buildAdvice(DashboardData data) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: AppColors.aiGradient,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.lightbulb, color: Colors.amber, size: 32),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Text('Conseil IA',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16)),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white24,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Text('Simulation locale',
-                          style: TextStyle(color: Colors.white, fontSize: 11)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(_advice(data),
-                    style: const TextStyle(color: Colors.white, fontSize: 13)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _emptyState(String text) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Text(text,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary)),
     );
   }
 }

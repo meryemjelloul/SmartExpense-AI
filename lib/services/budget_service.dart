@@ -1,6 +1,5 @@
 import '../database/database_helper.dart';
 import '../models/budget.dart';
-import '../models/expense.dart';
 import '../utils/format.dart';
 
 /// Total dépensé pour une catégorie (pour « Catégories principales »).
@@ -31,14 +30,12 @@ class DashboardData {
   final Budget? budget;
   final double totalDepenses;
   final List<CategoryTotal> topCategories;
-  final List<Expense> recentes;
 
   const DashboardData({
     required this.mois,
     required this.budget,
     required this.totalDepenses,
     required this.topCategories,
-    required this.recentes,
   });
 
   bool get hasBudget => budget != null;
@@ -104,6 +101,7 @@ class BudgetService {
     DatabaseHelper.notifyChange();
   }
 
+  /// Lit la table `depenses` (remplie par le membre « gestion des dépenses »).
   static Future<double> getTotalDepenses(String mois) async {
     final db = await DatabaseHelper.instance.database;
     final b = _bounds(mois);
@@ -115,6 +113,7 @@ class BudgetService {
     return (rows.first['total'] as num).toDouble();
   }
 
+  /// Lit `depenses` + `categories` (catégories gérées par un autre membre).
   static Future<List<CategoryTotal>> getTopCategories(String mois,
       {int limit = 4}) async {
     final db = await DatabaseHelper.instance.database;
@@ -130,27 +129,12 @@ class BudgetService {
     return rows.map(CategoryTotal.fromMap).toList();
   }
 
-  static Future<List<Expense>> getRecentExpenses(String mois,
-      {int limit = 5}) async {
-    final db = await DatabaseHelper.instance.database;
-    final b = _bounds(mois);
-    final rows = await db.rawQuery('''
-      SELECT d.*, c.nom_categorie, c.icone, c.couleur
-      FROM depenses d
-      JOIN categories c ON c.id_categorie = d.id_categorie
-      WHERE d.date_depense >= ? AND d.date_depense < ?
-      ORDER BY d.date_depense DESC, d.id_depense DESC
-      LIMIT ?''', [...b, limit]);
-    return rows.map(Expense.fromMap).toList();
-  }
-
   static Future<DashboardData> loadDashboard(String mois) async {
     return DashboardData(
       mois: mois,
       budget: await getBudget(mois),
       totalDepenses: await getTotalDepenses(mois),
       topCategories: await getTopCategories(mois),
-      recentes: await getRecentExpenses(mois),
     );
   }
 }
