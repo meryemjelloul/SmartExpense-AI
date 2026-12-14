@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
-void main() {
+import 'services/category_service.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialiser les règles de catégorisation.
+  await CategoryService().initializeDefaultRules();
+
   runApp(const MyApp());
 }
 
