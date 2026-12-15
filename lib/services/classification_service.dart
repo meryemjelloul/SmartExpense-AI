@@ -1,5 +1,5 @@
 
-import '../utils/database_helper.dart';
+import '../database/database_helper.dart';
 
 class ClassificationResult {
   final int idCategorie;

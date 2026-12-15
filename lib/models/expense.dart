@@ -1,6 +1,8 @@
+
 /// Table `depenses`.
 /// nomCategorie / icone / couleur viennent d'une jointure avec `categories`
 /// (lecture seule, jamais écrits dans la table depenses).
+
 class Expense {
   final int? idDepense;
   final String description;

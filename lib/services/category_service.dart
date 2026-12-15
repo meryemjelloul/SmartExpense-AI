@@ -18,7 +18,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../models/category_rule.dart';
-import '../utils/database_helper.dart';
+import '../database/database_helper.dart';
 import '../data/category_rules.dart';
 
 class CategoryService {
