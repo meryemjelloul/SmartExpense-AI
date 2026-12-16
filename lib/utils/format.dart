@@ -29,3 +29,7 @@ String monthLabel(String mois) {
   final m = int.tryParse(p[1]) ?? 1;
   return '${_moisFr[(m - 1).clamp(0, 11)]} ${p[0]}';
 }
+
+/// DateTime -> "14/12" (jour/mois, pour afficher une semaine)
+String formatDayMonth(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';

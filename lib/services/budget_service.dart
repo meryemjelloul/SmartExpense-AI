@@ -30,12 +30,16 @@ class DashboardData {
   final Budget? budget;
   final double totalDepenses;
   final List<CategoryTotal> topCategories;
+  final double totalSemaine; // dépensé depuis lundi (semaine en cours)
+  final double totalSemainePrecedente; // dépensé la semaine d'avant
 
   const DashboardData({
     required this.mois,
     required this.budget,
     required this.totalDepenses,
     required this.topCategories,
+    required this.totalSemaine,
+    required this.totalSemainePrecedente,
   });
 
   bool get hasBudget => budget != null;
@@ -47,6 +51,34 @@ class DashboardData {
   double get pourcentage => hasBudget ? totalDepenses / limite * 100 : 0;
   bool get depasse => hasBudget && totalDepenses > limite;
   bool get proche => hasBudget && !depasse && pourcentage >= 80;
+
+  // ----- Budget hebdomadaire (estimation) -----
+  /// La base n'a pas de plafond par semaine : on l'estime = budget mensuel / 4.
+  double get plafondBase => limite / 4;
+
+  /// Dépassement de la SEMAINE PRÉCÉDENTE (0 si elle n'a pas dépassé).
+  /// Seule la semaine d'avant compte : pas de chaîne sur plusieurs semaines.
+  double get reportSemaine {
+    if (!hasBudget) return 0;
+    final depassement = totalSemainePrecedente - plafondBase;
+    return depassement > 0 ? depassement : 0;
+  }
+
+  /// Plafond de la semaine en cours = plafond de base - report (jamais < 0).
+  double get limiteSemaine {
+    final plafond = plafondBase - reportSemaine;
+    return plafond > 0 ? plafond : 0;
+  }
+
+  double get restantSemaine => limiteSemaine - totalSemaine;
+
+  double get pourcentageSemaine {
+    if (!hasBudget) return 0;
+    if (limiteSemaine <= 0) return 100; // plafond épuisé : évite la division par 0
+    return totalSemaine / limiteSemaine * 100;
+  }
+
+  bool get depasseSemaine => hasBudget && totalSemaine > limiteSemaine;
 
   String? get alerte {
     if (depasse) return 'Budget dépassé de ${formatMad(-restant)} !';
@@ -113,6 +145,30 @@ class BudgetService {
     return (rows.first['total'] as num).toDouble();
   }
 
+  /// Lundi de la semaine en cours. Recalculé à chaque appel avec la date du
+  /// jour : le lundi suivant, la semaine « change » toute seule.
+  static DateTime debutSemaine() {
+    final now = DateTime.now();
+    // weekday : lundi = 1 ... dimanche = 7
+    return DateTime(now.year, now.month, now.day - (now.weekday - 1));
+  }
+
+  /// Total dépensé de la semaine en cours (du lundi au dimanche).
+  /// semainesEnArriere : 0 = cette semaine, 1 = la semaine dernière.
+  static Future<double> getTotalSemaine({int semainesEnArriere = 0}) async {
+    final base = debutSemaine();
+    final lundi = DateTime(base.year, base.month, base.day - 7 * semainesEnArriere);
+    final lundiSuivant = DateTime(lundi.year, lundi.month, lundi.day + 7);
+
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.rawQuery(
+      'SELECT COALESCE(SUM(montant), 0) AS total FROM depenses '
+          'WHERE date_depense >= ? AND date_depense < ?',
+      [_fmt(lundi), _fmt(lundiSuivant)],
+    );
+    return (rows.first['total'] as num).toDouble();
+  }
+
   /// Lit `depenses` + `categories` (catégories gérées par un autre membre).
   static Future<List<CategoryTotal>> getTopCategories(String mois,
       {int limit = 4}) async {
@@ -135,6 +191,8 @@ class BudgetService {
       budget: await getBudget(mois),
       totalDepenses: await getTotalDepenses(mois),
       topCategories: await getTopCategories(mois),
+      totalSemaine: await getTotalSemaine(),
+      totalSemainePrecedente: await getTotalSemaine(semainesEnArriere: 1),
     );
   }
 }
