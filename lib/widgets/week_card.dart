@@ -99,9 +99,9 @@ class WeekCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.expense.withOpacity(0.12),
+                color: AppColors.expense.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.expense.withOpacity(0.5)),
+                border: Border.all(color: AppColors.expense.withValues(alpha: 0.5)),
               ),
               child: Row(
                 children: [

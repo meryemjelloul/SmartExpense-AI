@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../models/expense.dart';
+import '../services/expense_service.dart';
+import '../utils/app_colors.dart';
 import '../widgets/app_bottom_bar.dart';
 import 'add_expense_screen.dart';
 import 'dashboard_screen.dart';
@@ -7,8 +10,8 @@ import 'settings_screen.dart';
 import 'statistics_screen.dart';
 
 /// Écran principal : il contient la barre du bas et affiche l'onglet choisi.
-/// - Onglets (même niveau)  -> on change `currentIndex`        (séance 7 : NavigationBar)
-/// - Bouton +               -> Navigator.push vers le formulaire (séance 7 : push / pop)
+/// - Onglets (même niveau)  -> IndexedStack + `currentIndex`
+/// - Bouton +               -> Navigator.push vers le formulaire + insertion SQLite
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -17,35 +20,53 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
+  final ExpenseService _expenseService = ExpenseService();
   int currentIndex = 0;
 
+  late final List<Widget> _screens = [
+    DashboardScreen(
+      // « Voir tout » des catégories ouvre l'onglet Stats
+      onSeeAllCategories: () => setState(() => currentIndex = 2),
+    ),
+    const ExpensesScreen(),
+    const StatisticsScreen(),
+    const SettingsScreen(),
+  ];
+
   Future<void> openAddExpense() async {
-    final result = await Navigator.push<bool>(
+    final result = await Navigator.push<Expense>(
       context,
       MaterialPageRoute(builder: (_) => const AddExpenseScreen()),
     );
-    // Le formulaire renvoie true quand la dépense est enregistrée.
-    if (result == true && mounted) {
+    if (result == null || !mounted) return;
+
+    try {
+      await _expenseService.addExpense(result);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dépense enregistrée')),
+        const SnackBar(
+          content: Text('Dépense enregistrée'),
+          backgroundColor: AppColors.emerald,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur lors de l’ajout : $e'),
+          backgroundColor: AppColors.expense,
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final screens = [
-      DashboardScreen(
-        // « Voir tout » des catégories ouvre l'onglet Stats
-        onSeeAllCategories: () => setState(() => currentIndex = 2),
-      ),
-      const ExpensesScreen(),
-      const StatisticsScreen(),
-      const SettingsScreen(),
-    ];
-
     return Scaffold(
-      body: screens[currentIndex],
+      body: IndexedStack(
+        index: currentIndex,
+        children: _screens,
+      ),
       bottomNavigationBar: AppBottomBar(
         currentIndex: currentIndex,
         onTap: (index) => setState(() => currentIndex = index),

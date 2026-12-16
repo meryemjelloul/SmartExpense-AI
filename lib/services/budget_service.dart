@@ -115,6 +115,21 @@ class BudgetService {
     return rows.isEmpty ? null : Budget.fromMap(rows.first);
   }
 
+  static Future<List<Budget>> getAllBudgets() async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query('budgets', orderBy: 'mois DESC');
+    return rows.map(Budget.fromMap).toList();
+  }
+
+  static Future<int> deleteBudget(String mois) async {
+    final db = await DatabaseHelper.instance.database;
+    final count = await db.delete('budgets', where: 'mois = ?', whereArgs: [mois]);
+    if (count > 0) {
+      DatabaseHelper.notifyChange();
+    }
+    return count;
+  }
+
   /// Crée le budget du mois, ou le MODIFIE s'il existe déjà (UNIQUE sur mois).
   static Future<void> saveBudget(String mois, double montant) async {
     if (montant <= 0) {

@@ -59,4 +59,31 @@ class ExpenseService {
 
     DatabaseHelper.notifyChange();
   }
+
+  // Exporter toutes les dépenses au format CSV (RFC 4180).
+  Future<String> exportExpensesToCsv() async {
+    final expenses = await getExpenses();
+    final buffer = StringBuffer()
+      ..writeln(
+        'id_depense,date_depense,description,montant,categorie,categorie_modifiee',
+      );
+
+    for (final e in expenses) {
+      buffer.writeln([
+        e.idDepense?.toString() ?? '',
+        _csvCell(e.dateDepense),
+        _csvCell(e.description),
+        e.montant.toStringAsFixed(2),
+        _csvCell(e.nomCategorie ?? 'Autres'),
+        e.categorieModifiee ? '1' : '0',
+      ].join(','));
+    }
+
+    return buffer.toString();
+  }
+
+  String _csvCell(String value) {
+    final escaped = value.replaceAll('"', '""');
+    return '"$escaped"';
+  }
 }

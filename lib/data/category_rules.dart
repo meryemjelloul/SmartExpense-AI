@@ -28,21 +28,21 @@ const List<Map<String, String>> initialCategoryRules = [
   {'mot_cle': 'courses', 'categorie': 'Alimentation'},
   {'mot_cle': 'epicerie', 'categorie': 'Alimentation'},
 
-  // Etudes
-  {'mot_cle': 'livre', 'categorie': 'Etudes'},
-  {'mot_cle': 'formation', 'categorie': 'Etudes'},
-  {'mot_cle': 'universite', 'categorie': 'Etudes'},
-  {'mot_cle': 'fournitures', 'categorie': 'Etudes'},
+  // Études
+  {'mot_cle': 'livre', 'categorie': 'Études'},
+  {'mot_cle': 'formation', 'categorie': 'Études'},
+  {'mot_cle': 'universite', 'categorie': 'Études'},
+  {'mot_cle': 'fournitures', 'categorie': 'Études'},
 
   // Logement
   {'mot_cle': 'loyer', 'categorie': 'Logement'},
   {'mot_cle': 'electricite', 'categorie': 'Logement'},
   {'mot_cle': 'eau', 'categorie': 'Logement'},
 
-  // Sante
-  {'mot_cle': 'pharmacie', 'categorie': 'Sante'},
-  {'mot_cle': 'medecin', 'categorie': 'Sante'},
-  {'mot_cle': 'hopital', 'categorie': 'Sante'},
+  // Santé
+  {'mot_cle': 'pharmacie', 'categorie': 'Santé'},
+  {'mot_cle': 'medecin', 'categorie': 'Santé'},
+  {'mot_cle': 'hopital', 'categorie': 'Santé'},
 
   // Loisirs
   {'mot_cle': 'cinema', 'categorie': 'Loisirs'},

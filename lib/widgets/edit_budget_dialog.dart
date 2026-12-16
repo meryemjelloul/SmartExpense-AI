@@ -74,5 +74,6 @@ Future<bool> showEditBudgetDialog(
       ],
     ),
   );
+  controller.dispose();
   return saved ?? false;
 }

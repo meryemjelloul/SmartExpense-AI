@@ -2,8 +2,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../database/database_helper.dart';
+import '../../models/category.dart';
 import '../../models/expense.dart';
+import '../../services/category_service.dart';
 import '../../services/expense_service.dart';
+import '../../utils/app_colors.dart';
+import '../../utils/category_icons.dart';
+import '../../utils/format.dart';
 import 'expense_form_screen.dart';
 
 class ExpensesScreen extends StatefulWidget {
@@ -27,63 +33,41 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   TextEditingController();
 
   final ExpenseService _expenseService = ExpenseService();
+  final CategoryService _categoryService = CategoryService();
 
   List<Expense> _expenses = [];
+  List<Category> _categories = [];
+  Map<int, Category> _categoriesById = {};
+  int? _selectedCategoryFilterId;
+  String? _selectedMonthFilter;
   bool _isLoading = true;
-
-  final Map<int, Map<String, dynamic>> _categoryInfo = {
-    1: {
-      'name': 'Transport',
-      'icon': Icons.directions_bus_rounded,
-      'color': 0xFF2878F0,
-    },
-    2: {
-      'name': 'Alimentation',
-      'icon': Icons.restaurant_rounded,
-      'color': 0xFFF5A623,
-    },
-    3: {
-      'name': 'Études',
-      'icon': Icons.school_rounded,
-      'color': 0xFF08B9D5,
-    },
-    4: {
-      'name': 'Logement',
-      'icon': Icons.home_rounded,
-      'color': 0xFF00CFA5,
-    },
-    5: {
-      'name': 'Santé',
-      'icon': Icons.medical_services_rounded,
-      'color': 0xFFF45B69,
-    },
-    6: {
-      'name': 'Loisirs',
-      'icon': Icons.sports_esports_rounded,
-      'color': 0xFF8B5CF6,
-    },
-    7: {
-      'name': 'Autres',
-      'icon': Icons.category_rounded,
-      'color': 0xFF718096,
-    },
-  };
 
   @override
   void initState() {
     super.initState();
     _loadExpenses();
+    DatabaseHelper.dataVersion.addListener(_loadExpenses);
   }
 
-  // CHARGEMENT DES DEPENSES
+  // CHARGEMENT DES DEPENSES ET DES CATEGORIES
   Future<void> _loadExpenses() async {
     try {
       final expenses = await _expenseService.getExpenses();
+      final categories = await _categoryService.getActiveCategories();
 
       if (!mounted) return;
 
       setState(() {
         _expenses = expenses;
+        _categories = categories;
+        _categoriesById = {
+          for (final category in categories)
+            if (category.idCategorie != null) category.idCategorie!: category,
+        };
+        if (_selectedCategoryFilterId != null &&
+            !_categoriesById.containsKey(_selectedCategoryFilterId)) {
+          _selectedCategoryFilterId = null;
+        }
         _isLoading = false;
       });
     } catch (e) {
@@ -110,24 +94,55 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
   }
 
-  // RECHERCHE ET TRI
+  String _categoryName(Expense expense) {
+    return expense.nomCategorie ??
+        _categoriesById[expense.idCategorie]?.nomCategorie ??
+        'Autres';
+  }
+
+  List<String> get _availableMonths {
+    final months = <String>{
+      for (final e in _expenses)
+        if (e.dateDepense.length >= 7) e.dateDepense.substring(0, 7),
+    }.toList()
+      ..sort((a, b) => b.compareTo(a));
+    return months;
+  }
+
+  // RECHERCHE, FILTRES ET TRI
   List<Expense> get _filteredExpenses {
     final query = _searchController.text.toLowerCase().trim();
 
     final result = _expenses.where((expense) {
-      final category =
-          _categoryInfo[expense.idCategorie]?['name'] ?? 'Autres';
+      if (_selectedCategoryFilterId != null &&
+          expense.idCategorie != _selectedCategoryFilterId) {
+        return false;
+      }
+      if (_selectedMonthFilter != null &&
+          !expense.dateDepense.startsWith(_selectedMonthFilter!)) {
+        return false;
+      }
+      if (query.isEmpty) return true;
 
+      final category = _categoryName(expense);
       return expense.description.toLowerCase().contains(query) ||
-          category.toString().toLowerCase().contains(query);
+          category.toLowerCase().contains(query);
     }).toList();
 
     result.sort(
-          (a, b) => b.dateDepense.compareTo(a.dateDepense),
+      (a, b) => b.dateDepense.compareTo(a.dateDepense),
     );
 
     return result;
   }
+
+  double get _filteredTotal =>
+      _filteredExpenses.fold(0.0, (sum, e) => sum + e.montant);
+
+  bool get _hasActiveFilters =>
+      _searchController.text.trim().isNotEmpty ||
+      _selectedCategoryFilterId != null ||
+      _selectedMonthFilter != null;
 
   // FORMATAGE DE LA DATE
   String _formatDate(String date) {
@@ -265,6 +280,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   @override
   void dispose() {
+    DatabaseHelper.dataVersion.removeListener(_loadExpenses);
     _searchController.dispose();
     super.dispose();
   }
@@ -299,8 +315,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    Colors.white.withOpacity(0.18),
-                    Colors.white.withOpacity(0),
+                    Colors.white.withValues(alpha: 0.18),
+                    Colors.white.withValues(alpha: 0),
                   ],
                 ),
               ),
@@ -319,10 +335,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         width: 48,
                         height: 48,
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.15),
+                          color: Colors.white.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(15),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.2),
+                            color: Colors.white.withValues(alpha: 0.2),
                           ),
                         ),
                         child: const Icon(
@@ -357,14 +373,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(21),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.15),
+                      color: Colors.white.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(23),
                       border: Border.all(
-                        color: Colors.white.withOpacity(0.23),
+                        color: Colors.white.withValues(alpha: 0.23),
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: navy.withOpacity(0.12),
+                          color: navy.withValues(alpha: 0.12),
                           blurRadius: 18,
                           offset: const Offset(0, 7),
                         ),
@@ -388,7 +404,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.17),
+                                color: Colors.white.withValues(alpha: 0.17),
                                 borderRadius: BorderRadius.circular(13),
                               ),
                               child: const Icon(
@@ -450,7 +466,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: navy.withOpacity(0.035),
+            color: navy.withValues(alpha: 0.035),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -495,10 +511,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   // CARTE D'UNE DEPENSE
   Widget _buildExpenseCard(Expense expense) {
-    final category =
-        _categoryInfo[expense.idCategorie] ?? _categoryInfo[7]!;
-
-    final color = Color(category['color'] as int);
+    final fallbackCat = _categoriesById[expense.idCategorie];
+    final categoryName = _categoryName(expense);
+    final iconName = expense.icone ?? fallbackCat?.icone;
+    final color = AppColors.fromHex(expense.couleur ?? fallbackCat?.couleur);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -511,7 +527,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: navy.withOpacity(0.045),
+            color: navy.withValues(alpha: 0.045),
             blurRadius: 16,
             offset: const Offset(0, 5),
           ),
@@ -523,11 +539,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             height: 55,
             width: 55,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.11),
+              color: color.withValues(alpha: 0.11),
               borderRadius: BorderRadius.circular(17),
             ),
             child: Icon(
-              category['icon'] as IconData,
+              iconFromName(iconName),
               color: color,
               size: 27,
             ),
@@ -549,7 +565,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  "${category['name']} • ${_formatDate(expense.dateDepense)}",
+                  '$categoryName • ${_formatDate(expense.dateDepense)}',
                   style: const TextStyle(
                     color: textSecondary,
                     fontSize: 11,
@@ -626,7 +642,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: cyan.withOpacity(0.09),
+              color: cyan.withValues(alpha: 0.09),
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -657,9 +673,77 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
   }
 
+  Widget _buildCategoryFilters() {
+    if (_categories.isEmpty) return const SizedBox.shrink();
+
+    return SizedBox(
+      height: 38,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: const Text('Toutes'),
+              selected: _selectedCategoryFilterId == null,
+              selectedColor: navy,
+              backgroundColor: Colors.white,
+              labelStyle: TextStyle(
+                color: _selectedCategoryFilterId == null
+                    ? Colors.white
+                    : textPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+              side: const BorderSide(color: Color(0xFFE8EDF4)),
+              onSelected: (_) {
+                setState(() => _selectedCategoryFilterId = null);
+              },
+            ),
+          ),
+          ..._categories.map((category) {
+            final selected = _selectedCategoryFilterId == category.idCategorie;
+            final color = AppColors.fromHex(category.couleur);
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: Icon(
+                  iconFromName(category.icone),
+                  size: 16,
+                  color: selected ? Colors.white : color,
+                ),
+                label: Text(category.nomCategorie),
+                selected: selected,
+                selectedColor: color,
+                backgroundColor: Colors.white,
+                labelStyle: TextStyle(
+                  color: selected ? Colors.white : textPrimary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                side: const BorderSide(color: Color(0xFFE8EDF4)),
+                onSelected: (_) {
+                  setState(() {
+                    _selectedCategoryFilterId =
+                        selected ? null : category.idCategorie;
+                  });
+                },
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   // AFFICHAGE PRINCIPAL
   @override
   Widget build(BuildContext context) {
+    final months = _availableMonths;
+    final selectedMonth = months.contains(_selectedMonthFilter)
+        ? _selectedMonthFilter
+        : null;
+    final filtered = _filteredExpenses;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         // Barre d'état transparente
@@ -691,26 +775,81 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   child: Column(
                     children: [
                       _buildSearch(),
-                      const SizedBox(height: 21),
+                      const SizedBox(height: 12),
+                      _buildCategoryFilters(),
+                      const SizedBox(height: 14),
                       Row(
                         children: [
-                          const Expanded(
-                            child: Text(
-                              'Toutes les dépenses',
-                              style: TextStyle(
-                                color: navy,
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Toutes les dépenses',
+                                  style: TextStyle(
+                                    color: navy,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  _hasActiveFilters
+                                      ? '${filtered.length} résultat(s) • ${formatMad(_filteredTotal)}'
+                                      : '${filtered.length} résultat(s)',
+                                  style: const TextStyle(
+                                    color: textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (months.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFE8EDF4),
+                                ),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String?>(
+                                  value: selectedMonth,
+                                  isDense: true,
+                                  icon: const Icon(
+                                    Icons.calendar_month_rounded,
+                                    size: 16,
+                                    color: cyan,
+                                  ),
+                                  style: const TextStyle(
+                                    color: textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem<String?>(
+                                      value: null,
+                                      child: Text('Tous les mois'),
+                                    ),
+                                    ...months.map(
+                                      (m) => DropdownMenuItem<String?>(
+                                        value: m,
+                                        child: Text(monthLabel(m)),
+                                      ),
+                                    ),
+                                  ],
+                                  onChanged: (value) {
+                                    setState(
+                                        () => _selectedMonthFilter = value);
+                                  },
+                                ),
                               ),
                             ),
-                          ),
-                          Text(
-                            '${_filteredExpenses.length} résultat(s)',
-                            style: const TextStyle(
-                              color: textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 14),
@@ -721,7 +860,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                             color: emerald,
                           ),
                         )
-                            : _filteredExpenses.isEmpty
+                            : filtered.isEmpty
                             ? _buildEmptyState()
                             : RefreshIndicator(
                           color: emerald,
@@ -732,11 +871,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                             padding: const EdgeInsets.only(
                               bottom: 105,
                             ),
-                            itemCount:
-                            _filteredExpenses.length,
+                            itemCount: filtered.length,
                             itemBuilder: (context, index) {
                               return _buildExpenseCard(
-                                _filteredExpenses[index],
+                                filtered[index],
                               );
                             },
                           ),

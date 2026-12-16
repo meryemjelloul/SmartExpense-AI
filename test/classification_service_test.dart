@@ -1,18 +1,22 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:smart_expense_ai/database/database_helper.dart';
+import 'package:smart_expense_ai/services/category_service.dart';
 import 'package:smart_expense_ai/services/classification_service.dart';
 
-import 'package:path/path.dart';
-
-
 void main() {
-  // Utiliser SQLite sur le PC pendant les tests.
-  setUpAll(() {
+  final service = ClassificationService();
+
+  setUpAll(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+    await DatabaseHelper.instance.resetForTest(dbPath: inMemoryDatabasePath);
+    await CategoryService().initializeDefaultRules();
   });
 
-  final service = ClassificationService();
+  tearDownAll(() async {
+    await DatabaseHelper.instance.resetForTest();
+  });
 
   final cases = <String, String>{
     'Taxi vers ENIAD': 'Transport',
@@ -20,6 +24,8 @@ void main() {
     'Livre Python': 'Études',
     'Billet de cinéma': 'Loisirs',
     'Achat de pharmacie': 'Santé',
+    'Paiement loyer mensuel': 'Logement',
+    'Frais formation Dart': 'Études',
     'Achat divers': 'Autres',
   };
 
@@ -29,11 +35,6 @@ void main() {
 
       expect(result, isNotNull);
       expect(result!.nomCategorie, expectedCategory);
-
-      // Affichage utile pendant le développement.
-      // ignore: avoid_print
-      print('$description -> ${result.nomCategorie} '
-          '(mot-clé : ${result.motCle ?? "aucun"})');
     });
   });
 
@@ -45,15 +46,4 @@ void main() {
     final result = await service.classify('Business plan');
     expect(result?.motCle, isNot('bus'));
   });
-
-setUpAll(() async {
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
-
-  // Supprimer l'ancienne base de test avant la première ouverture.
-  await databaseFactory.deleteDatabase(
-    join(await getDatabasesPath(), 'smart_expense.db'),
-  );
-});
-
 }

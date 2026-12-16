@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../models/category.dart';
 import '../../models/expense.dart';
+import '../../services/category_service.dart';
 import '../../services/classification_service.dart';
+import '../../services/preferences_service.dart';
+import '../../utils/app_colors.dart';
+import '../../utils/category_icons.dart';
 
 
 class ExpenseFormScreen extends StatefulWidget {
@@ -21,7 +28,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   DateTime _selectedDate = DateTime.now();
   int? _selectedCategoryId;
   bool _categoryModified = false;
-    final ClassificationService _classificationService = ClassificationService();
+  bool _isAutoClassified = false;
+  String? _matchedKeyword;
+  bool _isLoadingCategories = true;
+  String _initialDescription = '';
+  Timer? _debounceTimer;
+
+  final ClassificationService _classificationService = ClassificationService();
+  final CategoryService _categoryService = CategoryService();
 
   static const Color navy = Color(0xFF061B49);
   static const Color emerald = Color(0xFF00CFA5);
@@ -32,51 +46,139 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   static const Color textSecondary = Color(0xFF718096);
   static const Color borderColor = Color(0xFFE5EAF2);
 
-  final List<Map<String, dynamic>> _categories = [
-    {'id': 1, 'name': 'Transport', 'icon': Icons.directions_bus_rounded, 'color': 0xFF2878F0},
-    {'id': 2, 'name': 'Alimentation', 'icon': Icons.restaurant_rounded, 'color': 0xFFF5A623},
-    {'id': 3, 'name': 'Études', 'icon': Icons.school_rounded, 'color': 0xFF08B9D5},
-    {'id': 4, 'name': 'Logement', 'icon': Icons.home_rounded, 'color': 0xFF00CFA5},
-    {'id': 5, 'name': 'Santé', 'icon': Icons.medical_services_rounded, 'color': 0xFFF45B69},
-    {'id': 6, 'name': 'Loisirs', 'icon': Icons.sports_esports_rounded, 'color': 0xFF8B5CF6},
-    {'id': 7, 'name': 'Autres', 'icon': Icons.category_rounded, 'color': 0xFF718096},
-  ];
+  List<Category> _categories = [];
 
   @override
   void initState() {
     super.initState();
 
     if (widget.expense != null) {
+      _initialDescription = widget.expense!.description.trim();
       _descriptionController.text = widget.expense!.description;
       _amountController.text = widget.expense!.montant.toString();
       _selectedDate = DateTime.parse(widget.expense!.dateDepense);
       _selectedCategoryId = widget.expense!.idCategorie;
       _categoryModified = widget.expense!.categorieModifiee;
-    } else {
-      _selectedCategoryId = 7;
+      _isAutoClassified = !widget.expense!.categorieModifiee;
     }
 
-    _descriptionController.addListener(_suggestCategory);
+    _descriptionController.addListener(_onDescriptionChanged);
+    _loadCategories();
   }
 
-    Future<void> _suggestCategory() async {
-    if (widget.expense != null || _categoryModified) return;
+  Future<void> _loadCategories() async {
+    try {
+      final loaded = await _categoryService.getActiveCategories();
+      final categories = List<Category>.from(loaded);
+
+      // Si une dépense existante référence une catégorie désactivée, on la conserve.
+      if (widget.expense != null &&
+          !categories.any((c) => c.idCategorie == widget.expense!.idCategorie)) {
+        categories.add(
+          Category(
+            idCategorie: widget.expense!.idCategorie,
+            nomCategorie: widget.expense!.nomCategorie ??
+                'Catégorie #${widget.expense!.idCategorie}',
+            icone: widget.expense!.icone,
+            couleur: widget.expense!.couleur,
+            active: false,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _categories = categories;
+        _isLoadingCategories = false;
+        if (_selectedCategoryId == null && categories.isNotEmpty) {
+          _selectedCategoryId = _defaultCategoryId(categories);
+        }
+      });
+
+      if (widget.expense == null &&
+          !_categoryModified &&
+          _descriptionController.text.trim().isNotEmpty) {
+        await _classifyDescription(_descriptionController.text.trim());
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoadingCategories = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur de chargement des catégories : $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
+  }
+
+  int? _defaultCategoryId(List<Category> categories) {
+    for (final c in categories) {
+      if (c.nomCategorie.toLowerCase() == 'autres') {
+        return c.idCategorie;
+      }
+    }
+    return categories.isNotEmpty ? categories.first.idCategorie : null;
+  }
+
+  void _onDescriptionChanged() {
+    if (_categoryModified) return;
 
     final description = _descriptionController.text.trim();
-    if (description.isEmpty) return;
+    if (widget.expense != null && description == _initialDescription) {
+      return;
+    }
+
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 150), () {
+      _classifyDescription(description);
+    });
+  }
+
+  Future<void> _classifyDescription(
+    String description, {
+    bool force = false,
+  }) async {
+    if (!mounted || _categoryModified) return;
+    if (!force && !(await PreferencesService.isAutoClassifyEnabled())) return;
+    if (!mounted || _categoryModified) return;
+
+    if (description.isEmpty) {
+      final fallbackId = _defaultCategoryId(_categories);
+      if (!mounted) return;
+      setState(() {
+        if (fallbackId != null) _selectedCategoryId = fallbackId;
+        _isAutoClassified = false;
+        _matchedKeyword = null;
+      });
+      return;
+    }
 
     final result = await _classificationService.classify(description);
-    if (!mounted) return;
+    if (!mounted || _categoryModified) return;
 
     // Ignorer un résultat périmé si le texte a changé entre-temps.
     if (_descriptionController.text.trim() != description) return;
     if (result == null) return;
 
     // Ignorer une catégorie absente de la liste du formulaire.
-    final exists = _categories.any((c) => c['id'] == result.idCategorie);
-    if (!exists || _selectedCategoryId == result.idCategorie) return;
+    final exists = _categories.any((c) => c.idCategorie == result.idCategorie);
+    if (!exists) return;
 
-    setState(() => _selectedCategoryId = result.idCategorie);
+    setState(() {
+      _selectedCategoryId = result.idCategorie;
+      _isAutoClassified = result.isAutomatic;
+      _matchedKeyword = result.motCle;
+    });
+  }
+
+  Future<void> _reclassifyManually() async {
+    setState(() => _categoryModified = false);
+    await _classifyDescription(
+      _descriptionController.text.trim(),
+      force: true,
+    );
   }
 
   Future<void> _selectDate() async {
@@ -121,9 +223,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         '${date.year}';
   }
 
-  Map<String, dynamic> get _selectedCategory {
+  Category? get _selectedCategory {
+    if (_categories.isEmpty) return null;
     return _categories.firstWhere(
-          (category) => category['id'] == _selectedCategoryId,
+      (category) => category.idCategorie == _selectedCategoryId,
       orElse: () => _categories.last,
     );
   }
@@ -177,7 +280,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     }
 
     final categoryExists = _categories.any(
-          (category) => category['id'] == _selectedCategoryId,
+      (category) => category.idCategorie == _selectedCategoryId,
     );
 
     if (!categoryExists || _selectedCategoryId == null) {
@@ -209,7 +312,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
   @override
   void dispose() {
-    _descriptionController.removeListener(_suggestCategory);
+    _debounceTimer?.cancel();
+    _descriptionController.removeListener(_onDescriptionChanged);
     _descriptionController.dispose();
     _amountController.dispose();
     super.dispose();
@@ -292,7 +396,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                           borderRadius: BorderRadius.circular(15),
                         ),
                         child: Image.asset(
-                          'lib/assets/images/icon3.png',
+                          'assets/images/icon0.png',
                           fit: BoxFit.contain,
                           errorBuilder: (context, error, stackTrace) {
                             return const Icon(
@@ -439,7 +543,42 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
   Widget _buildSuggestionCard() {
     final category = _selectedCategory;
-    final categoryColor = Color(category['color'] as int);
+    if (category == null) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(color: borderColor),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2, color: cyan),
+            ),
+            SizedBox(width: 12),
+            Text(
+              'Chargement des catégories...',
+              style: TextStyle(color: textSecondary, fontSize: 13),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final categoryColor = AppColors.fromHex(category.couleur);
+    final String subtitle;
+    if (_categoryModified) {
+      subtitle = 'Catégorie choisie manuellement';
+    } else if (_isAutoClassified && _matchedKeyword != null) {
+      subtitle = 'Détectée automatiquement (mot-clé : $_matchedKeyword)';
+    } else if (_isAutoClassified) {
+      subtitle = 'Catégorie détectée automatiquement';
+    } else {
+      subtitle = 'Catégorie par défaut';
+    }
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -465,7 +604,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(
-              category['icon'] as IconData,
+              iconFromName(category.icone),
               color: categoryColor,
               size: 25,
             ),
@@ -476,7 +615,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  category['name'] as String,
+                  category.nomCategorie,
                   style: const TextStyle(
                     color: navy,
                     fontWeight: FontWeight.bold,
@@ -484,25 +623,32 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
-                  'Catégorie détectée automatiquement',
-                  style: TextStyle(color: textSecondary, fontSize: 11),
+                Text(
+                  subtitle,
+                  style: const TextStyle(color: textSecondary, fontSize: 11),
                 ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [blue, cyan]),
-              borderRadius: BorderRadius.circular(13),
+          if (_categoryModified)
+            IconButton(
+              tooltip: 'Reclassifier automatiquement',
+              onPressed: _reclassifyManually,
+              icon: const Icon(Icons.auto_fix_high_rounded, color: blue),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [blue, cyan]),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const Icon(
+                Icons.auto_awesome_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
             ),
-            child: const Icon(
-              Icons.auto_awesome_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
         ],
       ),
     );
@@ -678,55 +824,66 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                           'Changer la catégorie',
                           Icons.category_outlined,
                         ),
-                        DropdownButtonFormField<int>(
-                          initialValue: _selectedCategoryId,
-                          isExpanded: true,
-                          icon: const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            color: textSecondary,
-                          ),
-                          decoration: _inputDecoration(
-                            'Sélectionner une catégorie',
-                            Icons.grid_view_rounded,
-                          ),
-                          items: _categories.map((category) {
-                            final color = Color(category['color'] as int);
-                            return DropdownMenuItem<int>(
-                              value: category['id'] as int,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    category['icon'] as IconData,
-                                    color: color,
-                                    size: 21,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    category['name'] as String,
-                                    style: const TextStyle(
-                                      color: textPrimary,
-                                      fontSize: 14,
+                        if (_isLoadingCategories)
+                          const Center(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: CircularProgressIndicator(color: emerald),
+                            ),
+                          )
+                        else
+                          DropdownButtonFormField<int>(
+                            key: ValueKey(_selectedCategoryId),
+                            initialValue: _selectedCategoryId,
+                            isExpanded: true,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: textSecondary,
+                            ),
+                            decoration: _inputDecoration(
+                              'Sélectionner une catégorie',
+                              Icons.grid_view_rounded,
+                            ),
+                            items: _categories.map((category) {
+                              final color = AppColors.fromHex(category.couleur);
+                              return DropdownMenuItem<int>(
+                                value: category.idCategorie,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      iconFromName(category.icone),
+                                      color: color,
+                                      size: 21,
                                     ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() {
-                                _selectedCategoryId = value;
-                                _categoryModified = true;
-                              });
-                            }
-                          },
-                          validator: (value) {
-                            if (value == null) {
-                              return 'Choisissez une catégorie';
-                            }
-                            return null;
-                          },
-                        ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      category.nomCategorie,
+                                      style: const TextStyle(
+                                        color: textPrimary,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _selectedCategoryId = value;
+                                  _categoryModified = true;
+                                  _isAutoClassified = false;
+                                  _matchedKeyword = null;
+                                });
+                              }
+                            },
+                            validator: (value) {
+                              if (value == null) {
+                                return 'Choisissez une catégorie';
+                              }
+                              return null;
+                            },
+                          ),
                         const SizedBox(height: 32),
                         _buildSaveButton(isEditing),
                         const SizedBox(height: 16),
