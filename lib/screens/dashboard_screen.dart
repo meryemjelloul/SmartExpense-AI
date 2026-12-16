@@ -11,13 +11,16 @@ import '../widgets/edit_budget_dialog.dart';
 import '../widgets/week_card.dart';
 
 /// Écran « Accueil » : budget du mois, total dépensé, reste estimé,
-/// catégories principales, alerte de dépassement.
+/// alerte de dépassement, budget de la semaine et transactions récentes.
 class DashboardScreen extends StatefulWidget {
   /// « Voir plus » des transactions : MainScreen ouvre l'historique.
   final VoidCallback? onSeeAllTransactions;
 
-  /// « Voir tout » des catégories (section gardée en réserve, voir build()).
+  /// Plus utilisé (la section catégories a été retirée du Dashboard).
+  /// Gardé seulement pour ne pas casser main_screen.dart s'il le passe encore.
   final VoidCallback? onSeeAllCategories;
+
+  /// Carte « Mon épargne » : MainScreen ouvre l'écran d'épargne.
   final VoidCallback? onOpenSavings;
 
   const DashboardScreen({
@@ -104,17 +107,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                   const SizedBox(height: 22),
                   buildRecent(d),
-
-                  const SizedBox(height: 22),
-                  buildCategoriesTitle(),
-
-                  const SizedBox(height: 10),
-                  buildCategories(d),
-                  // Pour remettre les catégories principales, ajoutez ici :
-                  //   const SizedBox(height: 22),
-                  //   buildCategoriesTitle(),
-                  //   const SizedBox(height: 10),
-                  //   buildCategories(d),
                 ],
               ),
             ),
@@ -124,6 +116,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  // ---------- Carte « Mon épargne » ----------
   Widget _buildSavingsCard() {
     return InkWell(
       onTap: widget.onOpenSavings,
@@ -314,17 +307,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Text('Transactions récentes',
-            style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.bold)),
+        const Text(
+          'Transactions récentes',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         if (widget.onSeeAllTransactions != null)
           GestureDetector(
             onTap: widget.onSeeAllTransactions,
-            child: const Text('Voir plus →',
-                style: TextStyle(
-                    color: AppColors.cyan, fontWeight: FontWeight.w600)),
+            child: const Text(
+              'Voir plus →',
+              style: TextStyle(
+                color: AppColors.cyan,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
       ],
     );
@@ -341,7 +341,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         border: Border.all(color: AppColors.border),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x14061B49), blurRadius: 16, offset: Offset(0, 6)),
+            color: Color(0x14061B49),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
         ],
       ),
       child: Column(
@@ -351,8 +354,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (d.recentes.isEmpty)
             const Padding(
               padding: EdgeInsets.only(bottom: 8),
-              child: Text('Aucune transaction',
-                  style: TextStyle(color: AppColors.textSecondary)),
+              child: Text(
+                'Aucune transaction',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
             )
           else
             ...d.recentes.map(buildExpenseTile),
@@ -383,110 +388,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(e.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600)),
-                Text('${formatDate(e.dateDepense)} • ${e.nomCategorie ?? ''}',
-                    style: const TextStyle(
-                        color: AppColors.textSecondary, fontSize: 12)),
-              ],
-            ),
-          ),
-          Text('- ${formatMad(e.montant)}',
-              style: const TextStyle(
-                  color: AppColors.expense, fontWeight: FontWeight.bold)),
-        ],
-      ),
-    );
-  }
-
-  // ---------- Catégories principales ----------
-  Widget buildCategoriesTitle() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        const Text(
-          'Catégories principales',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        if (widget.onSeeAllCategories != null)
-          GestureDetector(
-            onTap: widget.onSeeAllCategories,
-            child: const Text(
-              'Voir tout →',
-              style: TextStyle(
-                color: AppColors.cyan,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget buildCategories(DashboardData d) {
-    if (d.topCategories.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: const Text(
-          'Aucune dépense ce mois-ci',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 112,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: d.topCategories.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          final c = d.topCategories[index];
-          final color = AppColors.fromHex(c.couleur);
-          return Container(
-            width: 104,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: color.withOpacity(0.15),
-                  child: Icon(iconFromName(c.icone), color: color),
-                ),
-                const SizedBox(height: 8),
                 Text(
-                  c.nom,
+                  e.description,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontWeight: FontWeight.w600,
-                    fontSize: 13,
                   ),
                 ),
                 Text(
-                  formatMad(c.total),
+                  '${formatDate(e.dateDepense)} • ${e.nomCategorie ?? ''}',
                   style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
@@ -494,8 +406,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ],
             ),
-          );
-        },
+          ),
+          Text(
+            '- ${formatMad(e.montant)}',
+            style: const TextStyle(
+              color: AppColors.expense,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
       ),
     );
   }
