@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/expense.dart';
 import '../../services/expense_service.dart';
 import '../../utils/app_colors.dart';
-import 'expense_form_screen.dart';
+import '../add_expense_screen.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -117,36 +117,37 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   // Ajouter une dépense.
-  Future<void> _addExpense() async {
-    Expense? result = await Navigator.push<Expense>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const ExpenseFormScreen(),
-      ),
-    );
+  
+Future<void> _addExpense() async {
+  final bool? result = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const AddExpenseScreen(),
+    ),
+  );
 
-    if (result != null) {
-      await _expenseService.addExpense(result);
-      await _loadExpenses();
-    }
+  if (result == true) {
+    await _loadExpenses();
   }
+}
 
   // Modifier une dépense.
-  Future<void> _editExpense(Expense expense) async {
-    Expense? result = await Navigator.push<Expense>(
-      context,
-      MaterialPageRoute(
-        builder: (context) {
-          return ExpenseFormScreen(expense: expense);
-        },
+  
+Future<void> _editExpense(Expense expense) async {
+  final bool? result = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute(
+      builder: (context) => AddExpenseScreen(
+        expense: expense,
       ),
-    );
+    ),
+  );
 
-    if (result != null) {
-      await _expenseService.updateExpense(result);
-      await _loadExpenses();
-    }
+  if (result == true) {
+    await _loadExpenses();
   }
+}
+
 
   // Supprimer une dépense.
   Future<void> _deleteExpense(Expense expense) async {

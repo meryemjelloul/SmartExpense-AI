@@ -2,7 +2,12 @@
 import 'package:flutter/material.dart';
 
 import '../../models/expense.dart';
+import '../../models/category.dart';
+import '../../services/category_service.dart';
+import '../../services/classification_service.dart';
+import '../../utils/category_icons.dart';
 import '../../utils/app_colors.dart';
+import '../../services/expense_service.dart';
 
 class ExpenseFormScreen extends StatefulWidget {
   final Expense? expense;
@@ -19,54 +24,68 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   final _descriptionController = TextEditingController();
   final _amountController = TextEditingController();
 
+  final ExpenseService _expenseService = ExpenseService();
+  bool _isSaving = false;
+
   DateTime _selectedDate = DateTime.now();
   int? _selectedCategoryId;
   bool _categoryModified = false;
 
-  final List<Map<String, dynamic>> _categories = [
-    {
-      'id': 1,
-      'name': 'Transport',
-      'icon': Icons.directions_bus,
-      'color': 0xFF2878F0,
-    },
-    {
-      'id': 2,
-      'name': 'Alimentation',
-      'icon': Icons.restaurant,
-      'color': 0xFFF5A623,
-    },
-    {
-      'id': 3,
-      'name': 'Etudes',
-      'icon': Icons.school,
-      'color': 0xFF08B9D5,
-    },
-    {
-      'id': 4,
-      'name': 'Logement',
-      'icon': Icons.home,
-      'color': 0xFF00CFA5,
-    },
-    {
-      'id': 5,
-      'name': 'Sante',
-      'icon': Icons.medical_services,
-      'color': 0xFFF45B69,
-    },
-    {
-      'id': 6,
-      'name': 'Loisirs',
-      'icon': Icons.sports_esports,
-      'color': 0xFF8B5CF6,
-    },
-    {
-      'id': 7,
-      'name': 'Autres',
-      'icon': Icons.category,
-      'color': 0xFF718096,
-    },
-  ];
+  final List<Map<String, dynamic>> _categories = [];
+
+  final CategoryService _categoryService = CategoryService();
+  final ClassificationService _classificationService =
+      ClassificationService();
+
+  bool _isLoadingCategories = true;
+
+  Future<void> _loadCategories() async {
+    final rows = await _categoryService.getCategories();
+
+    final categories = rows.map((row) {
+      final category = Category.fromMap(row);
+
+      return {
+        'id': category.idCategorie!,
+        'name': category.nomCategorie,
+        'icon': iconFromName(category.icone),
+        'color': _parseColor(category.couleur),
+      };
+  }).toList();
+
+  if (!mounted) return;
+
+  setState(() {
+    _categories
+      ..clear()
+      ..addAll(categories);
+
+    if (!_categories.any(
+      (c) => c['id'] == _selectedCategoryId,
+    )) {
+      final autres = _categories.where(
+        (c) => c['name'] == 'Autres',
+      );
+
+      _selectedCategoryId = autres.isNotEmpty
+          ? autres.first['id'] as int
+          : (_categories.isNotEmpty
+              ? _categories.first['id'] as int
+              : null);
+    }
+
+    _isLoadingCategories = false;
+  });
+}
+
+int _parseColor(String? hex) {
+  if (hex == null || hex.isEmpty) {
+    return 0xFF718096;
+  }
+
+  return int.parse(hex.replaceFirst('#', ''), radix: 16) |
+      0xFF000000;
+}
 
   @override
   void initState() {
@@ -79,60 +98,43 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       _selectedDate = DateTime.parse(widget.expense!.dateDepense);
       _selectedCategoryId = widget.expense!.idCategorie;
       _categoryModified = widget.expense!.categorieModifiee;
-    } else {
-      _selectedCategoryId = 7;
     }
-
+    
     _descriptionController.addListener(_suggestCategory);
+    _loadCategories();    
   }
 
   // Suggestion simple de catégorie selon la description.
-  void _suggestCategory() {
-    if (widget.expense != null || _categoryModified) {
-      return;
-    }
-
-    String description =
-    _descriptionController.text.toLowerCase().trim();
-
-    int suggestedId = 7;
-
-    if (description.contains('taxi') ||
-        description.contains('bus') ||
-        description.contains('train') ||
-        description.contains('transport')) {
-      suggestedId = 1;
-    } else if (description.contains('restaurant') ||
-        description.contains('cafe') ||
-        description.contains('café') ||
-        description.contains('supermarche') ||
-        description.contains('supermarché') ||
-        description.contains('repas')) {
-      suggestedId = 2;
-    } else if (description.contains('livre') ||
-        description.contains('formation') ||
-        description.contains('ecole') ||
-        description.contains('école')) {
-      suggestedId = 3;
-    } else if (description.contains('loyer') ||
-        description.contains('electricite') ||
-        description.contains('électricité')) {
-      suggestedId = 4;
-    } else if (description.contains('pharmacie') ||
-        description.contains('medicament') ||
-        description.contains('médicament')) {
-      suggestedId = 5;
-    } else if (description.contains('cinema') ||
-        description.contains('cinéma') ||
-        description.contains('jeu') ||
-        description.contains('sortie')) {
-      suggestedId = 6;
-    }
-
-    setState(() {
-      _selectedCategoryId = suggestedId;
-    });
+  Future<void> _suggestCategory() async {
+  if (_categoryModified || _categories.isEmpty) {
+    return;
   }
+
+  final description = _descriptionController.text.trim();
+
+  if (description.isEmpty) return;
+
+  final result = await _classificationService.classify(description);
+
+  if (!mounted) return;
+
+  // Éviter d'appliquer un ancien résultat si le texte a changé.
+  if (_descriptionController.text.trim() != description) {
+    return;
+  }
+
+  if (result == null) return;
+
+  final categoryExists = _categories.any(
+    (category) => category['id'] == result.idCategorie,
+  );
+
+  if (!categoryExists) return;
+
+  setState(() {
+    _selectedCategoryId = result.idCategorie;
+  });
+}
 
   // Afficher le calendrier.
   Future<void> _selectDate() async {
@@ -233,57 +235,92 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   }
 
   // Enregistrer la dépense.
-  void _saveExpense() {
-    // Vérifier tous les champs du formulaire.
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+  
+Future<void> _saveExpense() async {
+  // Éviter les doubles enregistrements.
+  if (_isSaving) return;
 
-    // Vérifier la date.
-    String? dateError = _validateDate();
+  // Vérifier les champs.
+  if (!_formKey.currentState!.validate()) {
+    return;
+  }
 
-    if (dateError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(dateError)),
-      );
-      return;
-    }
+  // Vérifier la date.
+  final String? dateError = _validateDate();
 
-    // Vérifier la catégorie.
-    bool categoryExists = _categories.any(
-          (category) => category['id'] == _selectedCategoryId,
+  if (dateError != null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(dateError)),
     );
+    return;
+  }
 
-    if (!categoryExists || _selectedCategoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Veuillez choisir une catégorie valide'),
-        ),
-      );
-      return;
-    }
+  // Vérifier la catégorie.
+  final bool categoryExists = _categories.any(
+    (category) => category['id'] == _selectedCategoryId,
+  );
 
-    String montantText =
-    _amountController.text.trim().replaceAll(',', '.');
+  if (!categoryExists || _selectedCategoryId == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Veuillez choisir une catégorie valide'),
+      ),
+    );
+    return;
+  }
 
-    double montant = double.parse(montantText);
+  setState(() {
+    _isSaving = true;
+  });
+
+  try {
+    final montantText =
+        _amountController.text.trim().replaceAll(',', '.');
+
+    final montant = double.parse(montantText);
 
     // Construire la dépense.
-    Expense expense = Expense(
+    final expense = Expense(
       idDepense: widget.expense?.idDepense,
       description: _descriptionController.text.trim(),
       montant: montant,
       dateDepense:
-      '${_selectedDate.year}-'
+          '${_selectedDate.year}-'
           '${_selectedDate.month.toString().padLeft(2, '0')}-'
           '${_selectedDate.day.toString().padLeft(2, '0')}',
       idCategorie: _selectedCategoryId!,
       categorieModifiee: _categoryModified,
     );
 
-    // Retourner la dépense à l'écran précédent.
-    Navigator.pop(context, expense);
+    // Enregistrer ou modifier dans SQLite.
+    if (widget.expense == null) {
+      await _expenseService.addExpense(expense);
+    } else {
+      await _expenseService.updateExpense(expense);
+    }
+
+    if (!mounted) return;
+
+    // Signaler que l'enregistrement a réussi.
+    Navigator.pop(context, true);
+
+  } catch (e) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Erreur lors de l’enregistrement : $e'),
+      ),
+    );
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isSaving = false;
+      });
+    }
   }
+}
+
 
   @override
   void dispose() {

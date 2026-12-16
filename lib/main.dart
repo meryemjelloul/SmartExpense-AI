@@ -1,6 +1,6 @@
+
 import 'package:flutter/material.dart';
-import 'screens/dashboard_screen.dart';
-import 'screens/expenses/expense_form_screen.dart';
+import 'screens/main_screen.dart';
 import 'utils/app_colors.dart';
 
 void main() {
@@ -25,7 +25,7 @@ class SmartExpenseApp extends StatelessWidget {
           secondary: AppColors.emerald,
         ),
       ),
-      home: const ExpenseFormScreen(),
+      home: const MainScreen(),
     );
   }
 }
