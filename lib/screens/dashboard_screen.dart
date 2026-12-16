@@ -6,6 +6,7 @@ import '../utils/category_icons.dart';
 import '../utils/format.dart';
 import '../widgets/budget_card.dart';
 import '../widgets/edit_budget_dialog.dart';
+import '../widgets/week_card.dart';
 
 /// Écran « Accueil » : budget du mois, total dépensé, reste estimé,
 /// catégories principales, alerte de dépassement.
@@ -81,6 +82,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     },
                   ),
                   BudgetAlertBanner(data: d),
+                  WeekCard(data: d),
                   const SizedBox(height: 22),
                   buildCategoriesTitle(),
                   const SizedBox(height: 10),
@@ -120,6 +122,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               IconButton(
                 tooltip: 'Notifications',
                 onPressed: () => showAlerts(d),
+                // Fond rouge (dépassé), orange (proche de la limite) ou rien.
+                style: IconButton.styleFrom(backgroundColor: couleurCloche(d)),
                 icon: Icon(
                   d.alerte == null
                       ? Icons.notifications_none
@@ -144,27 +148,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ---------- Cloche : affiche l'alerte du budget ----------
+  // ---------- Cloche ----------
+  /// Couleur de fond de la cloche : rouge si budget dépassé,
+  /// orange si on approche de la limite (80 %), sinon transparent.
+  Color couleurCloche(DashboardData d) {
+    if (d.depasse) return AppColors.expense;
+    if (d.proche) return AppColors.warning;
+    return Colors.transparent;
+  }
+
+  /// Ouvre une fenêtre AU MILIEU de l'écran avec le message de la cloche.
   void showAlerts(DashboardData d) {
-    showModalBottomSheet(
+    final alerte = d.alerte;
+    final color = alerte == null ? AppColors.emerald : budgetStatusColor(d);
+
+    showDialog(
       context: context,
-      backgroundColor: AppColors.white,
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
           children: [
+            Icon(alerte == null ? Icons.check_circle : Icons.error, color: color),
+            const SizedBox(width: 10),
             const Text('Notifications',
                 style: TextStyle(
                     color: AppColors.navy,
                     fontSize: 18,
                     fontWeight: FontWeight.bold)),
-            const SizedBox(height: 14),
-            Text(d.alerte ?? 'Aucune alerte : votre budget est sous contrôle.',
-                style: const TextStyle(color: AppColors.textPrimary)),
           ],
         ),
+        content: Text(
+          alerte ?? 'votre budget est sous contrôle.',
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer',
+                style: TextStyle(color: AppColors.navy)),
+          ),
+        ],
       ),
     );
   }
