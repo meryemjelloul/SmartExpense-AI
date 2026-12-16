@@ -41,10 +41,10 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     final screens = [
       DashboardScreen(
-        onSeeAllCategories: () {
+        onSeeAllTransactions: () {
           setState(() {
-            historyInitialIndex = 1;
-            currentIndex = 2;
+            historyInitialIndex = 0; // 0 = Historique (history_screen.dart)
+            currentIndex = 2;        // onglet Stats
           });
         },
       ),
