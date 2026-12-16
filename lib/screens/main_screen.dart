@@ -1,14 +1,14 @@
+
 import 'package:flutter/material.dart';
+
 import '../widgets/app_bottom_bar.dart';
+import '../features/history_statistics/screens/history_statistics_navigation.dart';
 import 'add_expense_screen.dart';
 import 'dashboard_screen.dart';
 import 'expenses_screen.dart';
 import 'settings_screen.dart';
-import 'statistics_screen.dart';
 
-/// Écran principal : il contient la barre du bas et affiche l'onglet choisi.
-/// - Onglets (même niveau)  -> on change `currentIndex`        (séance 7 : NavigationBar)
-/// - Bouton +               -> Navigator.push vers le formulaire (séance 7 : push / pop)
+/// Écran principal de SmartExpense AI.
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -18,16 +18,21 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int currentIndex = 0;
+  int historyInitialIndex = 0;
 
   Future<void> openAddExpense() async {
     final result = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => const AddExpenseScreen()),
+      MaterialPageRoute(
+        builder: (_) => const AddExpenseScreen(),
+      ),
     );
-    // Le formulaire renvoie true quand la dépense est enregistrée.
+
     if (result == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dépense enregistrée')),
+        const SnackBar(
+          content: Text('Dépense enregistrée'),
+        ),
       );
     }
   }
@@ -36,11 +41,18 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     final screens = [
       DashboardScreen(
-        // « Voir tout » des catégories ouvre l'onglet Stats
-        onSeeAllCategories: () => setState(() => currentIndex = 2),
+        onSeeAllCategories: () {
+          setState(() {
+            historyInitialIndex = 1;
+            currentIndex = 2;
+          });
+        },
       ),
       const ExpensesScreen(),
-      const StatisticsScreen(),
+      HistoryStatisticsNavigation(
+        key: ValueKey(historyInitialIndex),
+        initialIndex: historyInitialIndex,
+      ),
       const SettingsScreen(),
     ];
 
@@ -48,7 +60,15 @@ class _MainScreenState extends State<MainScreen> {
       body: screens[currentIndex],
       bottomNavigationBar: AppBottomBar(
         currentIndex: currentIndex,
-        onTap: (index) => setState(() => currentIndex = index),
+        onTap: (index) {
+          setState(() {
+            currentIndex = index;
+
+            if (index == 2) {
+              historyInitialIndex = 0;
+            }
+          });
+        },
         onAdd: openAddExpense,
       ),
     );
