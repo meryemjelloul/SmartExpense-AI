@@ -1,4 +1,4 @@
-﻿/// Une dÃ©pense telle que renvoyÃ©e par la jointure depenses + categories.
+﻿/// Une dépense telle que renvoyée par la jointure depenses + categories.
 class Expense {
   final int? id;
   final String description;

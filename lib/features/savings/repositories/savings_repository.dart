@@ -9,7 +9,7 @@ class SavingsRepository {
   // OBJECTIFS D'EPARGNE
   // =====================================================
 
-  // RÃ©cupÃ©rer tous les objectifs avec le montant Ã©conomisÃ©
+  // Récupérer tous les objectifs avec le montant économisé
   Future<List<SavingsGoal>> getAllGoals({bool activeOnly = false}) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -28,7 +28,7 @@ class SavingsRepository {
     return result.map((map) => SavingsGoal.fromMap(map)).toList();
   }
 
-  // RÃ©cupÃ©rer un objectif par son ID
+  // Récupérer un objectif par son ID
   Future<SavingsGoal?> getGoalById(int id) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -75,8 +75,8 @@ class SavingsRepository {
   }
 
   // Supprimer un objectif
-  // Ses contributions seront supprimÃ©es automatiquement
-  // grÃ¢ce Ã  ON DELETE CASCADE.
+  // Ses contributions seront supprimées automatiquement
+  // grâce à ON DELETE CASCADE.
   Future<int> deleteGoal(int id) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -91,10 +91,10 @@ class SavingsRepository {
   // CONTRIBUTIONS D'EPARGNE
   // =====================================================
 
-  // Ajouter une somme Ã  un objectif
+  // Ajouter une somme à un objectif
   Future<int> addContribution(SavingsContribution contribution) async {
     if (contribution.amount <= 0) {
-      throw ArgumentError('Le montant doit Ãªtre supÃ©rieur Ã  zÃ©ro.');
+      throw ArgumentError('Le montant doit être supérieur à zéro.');
     }
 
     final db = await DatabaseHelper.instance.database;
@@ -102,7 +102,7 @@ class SavingsRepository {
     return await db.insert('contributions_epargne', contribution.toMap());
   }
 
-  // RÃ©cupÃ©rer les contributions d'un objectif
+  // Récupérer les contributions d'un objectif
   Future<List<SavingsContribution>> getContributionsByGoal(int goalId) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -123,7 +123,7 @@ class SavingsRepository {
     }
 
     if (contribution.amount <= 0) {
-      throw ArgumentError('Le montant doit Ãªtre supÃ©rieur Ã  zÃ©ro.');
+      throw ArgumentError('Le montant doit être supérieur à zéro.');
     }
 
     final db = await DatabaseHelper.instance.database;
@@ -151,7 +151,7 @@ class SavingsRepository {
   // DEFIS D'EPARGNE
   // =====================================================
 
-  // RÃ©cupÃ©rer les dÃ©fis disponibles
+  // Récupérer les défis disponibles
   Future<List<SavingsChallenge>> getAllChallenges({
     bool activeOnly = true,
   }) async {
@@ -167,7 +167,7 @@ class SavingsRepository {
     return result.map((map) => SavingsChallenge.fromMap(map)).toList();
   }
 
-  // RÃ©cupÃ©rer un dÃ©fi par son ID
+  // Récupérer un défi par son ID
   Future<SavingsChallenge?> getChallengeById(int id) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -183,17 +183,17 @@ class SavingsRepository {
     return SavingsChallenge.fromMap(result.first);
   }
 
-  // Ajouter un dÃ©fi
+  // Ajouter un défi
   Future<int> addChallenge(SavingsChallenge challenge) async {
     final db = await DatabaseHelper.instance.database;
 
     return await db.insert('defis_epargne', challenge.toMap());
   }
 
-  // Modifier un dÃ©fi
+  // Modifier un défi
   Future<int> updateChallenge(SavingsChallenge challenge) async {
     if (challenge.id == null) {
-      throw ArgumentError('L\'ID du dÃ©fi est obligatoire.');
+      throw ArgumentError('L\'ID du défi est obligatoire.');
     }
 
     final db = await DatabaseHelper.instance.database;
@@ -206,7 +206,7 @@ class SavingsRepository {
     );
   }
 
-  // Supprimer un dÃ©fi
+  // Supprimer un défi
   Future<int> deleteChallenge(int id) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -221,17 +221,17 @@ class SavingsRepository {
   // PARTICIPATIONS AUX DEFIS
   // =====================================================
 
-  // Participer Ã  un dÃ©fi
+  // Participer à un défi
   Future<int> joinChallenge(int challengeId) async {
     final db = await DatabaseHelper.instance.database;
 
     final challenge = await getChallengeById(challengeId);
 
     if (challenge == null || !challenge.active) {
-      throw Exception('Ce dÃ©fi n\'est pas disponible.');
+      throw Exception('Ce défi n\'est pas disponible.');
     }
 
-    // VÃ©rifier si une participation est dÃ©jÃ  en cours
+    // Vérifier si une participation est déjà en cours
     final existing = await db.query(
       'participations_defis',
       where: 'id_defi = ? AND statut = ?',
@@ -240,7 +240,7 @@ class SavingsRepository {
     );
 
     if (existing.isNotEmpty) {
-      throw Exception('Vous participez dÃ©jÃ  Ã  ce dÃ©fi.');
+      throw Exception('Vous participez déjà à ce défi.');
     }
 
     final startDate = DateTime.now();
@@ -255,7 +255,7 @@ class SavingsRepository {
     return await db.insert('participations_defis', participation.toMap());
   }
 
-  // RÃ©cupÃ©rer toutes les participations
+  // Récupérer toutes les participations
   Future<List<SavingsChallengeParticipation>> getAllParticipations() async {
     final db = await DatabaseHelper.instance.database;
 
@@ -269,7 +269,7 @@ class SavingsRepository {
         .toList();
   }
 
-  // RÃ©cupÃ©rer les participations d'un dÃ©fi
+  // Récupérer les participations d'un défi
   Future<List<SavingsChallengeParticipation>> getParticipationsByChallenge(
     int challengeId,
   ) async {

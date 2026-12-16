@@ -59,7 +59,7 @@ class PeriodComparison extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Comparaison des pÃ©riodes',
+            'Comparaison des périodes',
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
@@ -70,7 +70,7 @@ class PeriodComparison extends StatelessWidget {
           const SizedBox(height: 6),
 
           Text(
-            'Comparez vos habitudes de dÃ©penses',
+            'Comparez vos habitudes de dépenses',
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textSecondary,
@@ -149,9 +149,9 @@ class PeriodComparison extends StatelessWidget {
                         String label;
 
                         if (value.toInt() == 0) {
-                          label = 'PÃ©riode 1';
+                          label = 'Période 1';
                         } else if (value.toInt() == 1) {
-                          label = 'PÃ©riode 2';
+                          label = 'Période 2';
                         } else {
                           return const SizedBox.shrink();
                         }
@@ -186,7 +186,7 @@ class PeriodComparison extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Ã‰volution des dÃ©penses',
+                  'Évolution des dépenses',
                   style: TextStyle(
                     fontSize: 13,
                     color: AppColors.textSecondary,
@@ -205,7 +205,7 @@ class PeriodComparison extends StatelessWidget {
               const SizedBox(width: 5),
               Text(
                 firstTotal == 0
-                    ? 'Pas de rÃ©fÃ©rence'
+                    ? 'Pas de référence'
                     : '${isIncrease ? '+' : ''}${percentage.toStringAsFixed(1)}%',
                 style: TextStyle(
                   fontSize: 14,
@@ -220,12 +220,12 @@ class PeriodComparison extends StatelessWidget {
 
           Text(
             firstTotal == 0
-                ? 'La premiÃ¨re pÃ©riode ne contient aucune dÃ©pense pour servir de rÃ©fÃ©rence.'
+                ? 'La première période ne contient aucune dépense pour servir de référence.'
                 : isIncrease
-                ? 'Vos dÃ©penses ont augmentÃ© de ${formatMad(difference.abs())}.'
+                ? 'Vos dépenses ont augmenté de ${formatMad(difference.abs())}.'
                 : isDecrease
-                ? 'Vos dÃ©penses ont diminuÃ© de ${formatMad(difference.abs())}.'
-                : 'Vos dÃ©penses sont restÃ©es stables.',
+                ? 'Vos dépenses ont diminué de ${formatMad(difference.abs())}.'
+                : 'Vos dépenses sont restées stables.',
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textSecondary,

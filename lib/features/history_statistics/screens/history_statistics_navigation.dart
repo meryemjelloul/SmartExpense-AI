@@ -100,7 +100,7 @@ class _HistoryStatisticsNavigationState
               Icons.savings_rounded,
               color: AppColors.emerald,
             ),
-            label: 'Ã‰pargne',
+            label: 'Épargne',
           ),
         ],
       ),

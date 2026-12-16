@@ -143,7 +143,7 @@ class _AddContributionDialogState
                   );
 
                   if (amount == null || amount <= 0) {
-                    return 'Saisissez un montant supÃ©rieur Ã  0';
+                    return 'Saisissez un montant supérieur à 0';
                   }
 
                   return null;
@@ -159,7 +159,7 @@ class _AddContributionDialogState
                 decoration: _inputDecoration(
                   label: 'Note (facultative)',
                   icon: Icons.notes_outlined,
-                  hint: 'Ex. Ã‰pargne de cette semaine',
+                  hint: 'Ex. Épargne de cette semaine',
                 ),
               ),
             ],

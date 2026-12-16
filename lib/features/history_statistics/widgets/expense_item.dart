@@ -1,15 +1,22 @@
-﻿import 'package:flutter/material.dart';
+﻿
+import 'package:flutter/material.dart';
 
 import '../../../utils/app_colors.dart';
 import '../models/expense_model.dart';
 import '../utils/history_utils.dart';
 
-/// Carte d'une dÃ©pense : icÃ´ne de catÃ©gorie, description, date â€¢ catÃ©gorie, montant.
+/// Carte d'une dépense : icône, description, date, catégorie et montant.
 class ExpenseItem extends StatelessWidget {
   final Expense expense;
   final VoidCallback? onTap;
+  final bool isNew;
 
-  const ExpenseItem({super.key, required this.expense, this.onTap});
+  const ExpenseItem({
+    super.key,
+    required this.expense,
+    this.onTap,
+    this.isNew = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +27,10 @@ class ExpenseItem extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: isNew ? AppColors.emerald : AppColors.border,
+          width: isNew ? 1.5 : 1,
+        ),
         boxShadow: [
           BoxShadow(
             color: AppColors.navy.withValues(alpha: 0.05),
@@ -45,26 +55,57 @@ class ExpenseItem extends StatelessWidget {
                     color: color.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(categoryIcon(expense.icon), color: color, size: 24),
+                  child: Icon(
+                    categoryIcon(expense.icon),
+                    color: color,
+                    size: 24,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        expense.description,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              expense.description,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          if (isNew) ...[
+                            const SizedBox(width: 7),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.emerald.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'Nouveau',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.success,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${formatLongDate(expense.date)} â€¢ ${expense.categoryName}',
+                        '${formatLongDate(expense.date)} • ${expense.categoryName}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -92,4 +133,3 @@ class ExpenseItem extends StatelessWidget {
     );
   }
 }
-

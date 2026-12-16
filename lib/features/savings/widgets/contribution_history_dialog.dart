@@ -71,7 +71,7 @@ class _ContributionHistoryDialogState
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Contribution modifiÃ©e avec succÃ¨s.'),
+          content: Text('Contribution modifiée avec succès.'),
         ),
       );
     } catch (e) {
@@ -93,7 +93,7 @@ class _ContributionHistoryDialogState
         title: const Text('Supprimer la contribution ?'),
         content: const Text(
           'Voulez-vous vraiment supprimer cette contribution ? '
-              'Cette action est irrÃ©versible.',
+              'Cette action est irréversible.',
         ),
         actions: [
           TextButton(
@@ -125,7 +125,7 @@ class _ContributionHistoryDialogState
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Contribution supprimÃ©e avec succÃ¨s.'),
+          content: Text('Contribution supprimée avec succès.'),
         ),
       );
     } catch (e) {

@@ -89,7 +89,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       sum + ((category['total'] as num?)?.toDouble() ?? 0),
     );
 
-    // Calcul de la pÃ©riode prÃ©cÃ©dente de mÃªme durÃ©e.
+    // Calcul de la période précédente de même durée.
     final numberOfDays =
         _endDate.difference(_startDate).inDays + 1;
 
@@ -133,7 +133,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       ),
       firstDate: DateTime(2020),
       lastDate: DateTime.now(),
-      helpText: 'SÃ©lectionner une pÃ©riode',
+      helpText: 'Sélectionner une période',
       cancelText: 'Annuler',
       confirmText: 'Valider',
       saveText: 'Valider',
@@ -228,7 +228,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                             const SizedBox(height: 15),
                             ElevatedButton(
                               onPressed: _refreshStatistics,
-                              child: const Text('RÃ©essayer'),
+                              child: const Text('Réessayer'),
                             ),
                           ],
                         ),
@@ -324,7 +324,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       ),
       child: Stack(
         children: [
-          // Halo turquoise dÃ©coratif
+          // Halo turquoise décoratif
           Positioned(
             right: -60,
             top: -40,
@@ -371,7 +371,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'Analysez vos dÃ©penses',
+                          'Analysez vos dépenses',
                           style: TextStyle(
                             color: Colors.white70,
                             fontSize: 12,
@@ -419,7 +419,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ),
               SizedBox(width: 8),
               Text(
-                'PÃ©riode dâ€™analyse',
+                'Période d’analyse',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
@@ -446,7 +446,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 onTap: () => _changePeriod('month'),
               ),
               _periodChip(
-                label: 'PersonnalisÃ©e',
+                label: 'Personnalisée',
                 value: 'custom',
                 onTap: _selectPeriod,
               ),
@@ -560,7 +560,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ),
               const SizedBox(width: 9),
               Text(
-                'Total des dÃ©penses',
+                'Total des dépenses',
                 style: TextStyle(
                   color: Colors.white.withOpacity(0.85),
                   fontSize: 13,
@@ -648,7 +648,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'RÃ©sumÃ© des dÃ©penses',
+            'Résumé des dépenses',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
@@ -660,7 +660,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
           _summaryRow(
             icon: Icons.category_outlined,
-            label: 'CatÃ©gories utilisÃ©es',
+            label: 'Catégories utilisées',
             value: '${categories.length}',
           ),
 
@@ -693,7 +693,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'CatÃ©gorie la plus coÃ»teuse',
+                      'Catégorie la plus coûteuse',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -741,7 +741,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Part dans les dÃ©penses',
+                'Part dans les dépenses',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,

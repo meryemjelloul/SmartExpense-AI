@@ -3,11 +3,11 @@
 import '../../../utils/app_colors.dart';
 
 const _months = [
-  'janv.', 'fÃ©vr.', 'mars', 'avr.', 'mai', 'juin',
-  'juil.', 'aoÃ»t', 'sept.', 'oct.', 'nov.', 'dÃ©c.',
+  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
 ];
 
-/// 09 dÃ©c. 2026
+/// 09 déc. 2026
 String formatLongDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]} ${d.year}';
 
@@ -15,7 +15,7 @@ String formatLongDate(DateTime d) =>
 String formatShortDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 
-/// 1 500 MAD â€” dÃ©cimales seulement si nÃ©cessaire.
+/// 1 500 MAD — décimales seulement si nécessaire.
 String formatMad(double value) {
   final hasDecimals = value % 1 != 0;
   final parts = value.toStringAsFixed(hasDecimals ? 2 : 0).split('.');
@@ -28,7 +28,7 @@ String formatMad(double value) {
   return parts.length > 1 ? '$buffer,${parts[1]} MAD' : '$buffer MAD';
 }
 
-/// Nom d'icÃ´ne stockÃ© dans la table categories â†’ IconData Flutter.
+/// Nom d'icône stocké dans la table categories → IconData Flutter.
 IconData categoryIcon(String? name) {
   switch (name) {
     case 'directions_bus':
@@ -48,7 +48,7 @@ IconData categoryIcon(String? name) {
   }
 }
 
-/// Couleur "#RRGGBB" stockÃ©e dans la table categories â†’ Color.
+/// Couleur "#RRGGBB" stockée dans la table categories → Color.
 Color categoryColor(String? hex) {
   if (hex == null) return AppColors.textSecondary;
   final clean = hex.replaceFirst('#', '');

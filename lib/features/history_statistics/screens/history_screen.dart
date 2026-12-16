@@ -12,11 +12,13 @@ import '../widgets/history_filters.dart';
 class HistoryScreen extends StatefulWidget {
   final int? initialCategoryId;
   final String? initialCategoryName;
+  final int? highlightedExpenseId;
 
   const HistoryScreen({
     super.key,
     this.initialCategoryId,
     this.initialCategoryName,
+    this.highlightedExpenseId,
   });
 
   @override
@@ -27,7 +29,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
   final _repository = HistoryRepository();
   final _searchController = TextEditingController();
   Timer? _debounce;
-
+  Timer? _newBadgeTimer;
+  int? _newExpenseId;
   List<Expense> _expenses = [];
   List<Map<String, dynamic>> _categories = [];
   bool _loading = true;
@@ -46,6 +49,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   void initState() {
     super.initState();
+    _newExpenseId = widget.highlightedExpenseId;
+
+    if (_newExpenseId != null) {
+      _newBadgeTimer = Timer(const Duration(seconds: 5), () {
+        if (!mounted) return;
+
+        setState(() {
+          _newExpenseId = null;
+        });
+      });
+    }
 
     _categoryId = widget.initialCategoryId;
     _categoryName = widget.initialCategoryName;
@@ -61,10 +75,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     HistoryRepository.changes.removeListener(_loadExpenses);
     _debounce?.cancel();
     _searchController.dispose();
+    _newBadgeTimer?.cancel();
     super.dispose();
   }
 
-  // ---------- DonnÃ©es ----------
+  // ---------- Données ----------
 
   Future<void> _loadCategories() async {
     try {
@@ -102,7 +117,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   void _onSearchChanged(String _) {
-    setState(() {}); // met Ã  jour le bouton dâ€™effacement
+    setState(() {}); // met à jour le bouton d’effacement
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), _loadExpenses);
   }
@@ -134,7 +149,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 2),
       initialDateRange: _period,
-      helpText: 'Choisir une pÃ©riode',
+      helpText: 'Choisir une période',
       saveText: 'Appliquer',
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
@@ -183,7 +198,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Filtrer par catÃ©gorie',
+                    'Filtrer par catégorie',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
@@ -197,7 +212,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   shrinkWrap: true,
                   padding: const EdgeInsets.only(bottom: 12),
                   children: [
-                    _categoryTile(sheetContext, all, 'Toutes les catÃ©gories',
+                    _categoryTile(sheetContext, all, 'Toutes les catégories',
                         Icons.apps_rounded, AppColors.navy),
                     ..._categories.map((c) => _categoryTile(
                       sheetContext,
@@ -277,11 +292,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                     child: HistoryFilters(
-                      categoryLabel: _categoryName ?? 'CatÃ©gorie',
+                      categoryLabel: _categoryName ?? 'Catégorie',
                       categoryActive: _categoryId != null,
                       periodLabel: _period == null
-                          ? 'PÃ©riode'
-                          : '${formatShortDate(_period!.start)} â€“ ${formatShortDate(_period!.end)}',
+                          ? 'Période'
+                          : '${formatShortDate(_period!.start)} – ${formatShortDate(_period!.end)}',
                       periodActive: _period != null,
                       ascending: _ascending,
                       onCategoryTap: _pickCategory,
@@ -315,7 +330,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       child: Stack(
         children: [
-          // Halo turquoise dÃ©coratif, comme sur les maquettes.
+          // Halo turquoise décoratif, comme sur les maquettes.
           Positioned(
             right: -60,
             top: -40,
@@ -381,7 +396,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       textInputAction: TextInputAction.search,
       style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
       decoration: InputDecoration(
-        hintText: 'Rechercher une dÃ©pense...',
+        hintText: 'Rechercher une dépense...',
         hintStyle: const TextStyle(color: AppColors.textSecondary),
         prefixIcon:
         const Icon(Icons.search_rounded, color: AppColors.textPrimary),
@@ -429,7 +444,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Total dÃ©pensÃ©',
+                  'Total dépensé',
                   style: TextStyle(
                       fontSize: 13, color: AppColors.textSecondary),
                 ),
@@ -452,7 +467,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              '${_expenses.length} dÃ©pense${_expenses.length > 1 ? 's' : ''}',
+              '${_expenses.length} dépense${_expenses.length > 1 ? 's' : ''}',
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -476,7 +491,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return _buildMessage(
         icon: Icons.error_outline_rounded,
         color: AppColors.expense,
-        title: 'Impossible de charger lâ€™historique',
+        title: 'Impossible de charger l’historique',
         message: _error!,
       );
     }
@@ -486,10 +501,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return _buildMessage(
         icon: Icons.receipt_long_rounded,
         color: AppColors.cyan,
-        title: 'Aucune dÃ©pense trouvÃ©e',
+        title: 'Aucune dépense trouvée',
         message: filtered
             ? 'Essayez de modifier la recherche ou les filtres.'
-            : 'Les dÃ©penses ajoutÃ©es apparaÃ®tront ici.',
+            : 'Les dépenses ajoutées apparaîtront ici.',
       );
     }
 
@@ -500,8 +515,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         itemCount: _expenses.length,
-        itemBuilder: (context, index) =>
-            ExpenseItem(expense: _expenses[index]),
+        itemBuilder: (context, index) {
+          final expense = _expenses[index];
+
+          return ExpenseItem(
+            expense: expense,
+            isNew: expense.id != null && expense.id == _newExpenseId,
+          );
+        },
       ),
     );
   }

@@ -11,7 +11,12 @@ import '../widgets/add_contribution_dialog.dart';
 import '../widgets/contribution_history_dialog.dart';
 
 class SavingsScreen extends StatefulWidget {
-  const SavingsScreen({super.key});
+  final VoidCallback? onBack;
+
+  const SavingsScreen({
+    super.key,
+    this.onBack,
+  });
 
   @override
   State<SavingsScreen> createState() => _SavingsScreenState();
@@ -84,11 +89,11 @@ class _SavingsScreenState extends State<SavingsScreen> {
         _dataFuture = _fetchData();
       });
 
-      _showMessage('Objectif ajoutÃ© avec succÃ¨s.');
+      _showMessage('Objectif ajouté avec succès.');
     } catch (e) {
       if (!mounted) return;
 
-      _showMessage('Erreur lors de lâ€™ajout de lâ€™objectif : $e');
+      _showMessage('Erreur lors de l’ajout de l’objectif : $e');
     }
   }
 
@@ -112,7 +117,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
       if (!mounted) return;
 
-      _showMessage('Objectif modifiÃ© avec succÃ¨s.');
+      _showMessage('Objectif modifié avec succès.');
     } catch (e) {
       if (!mounted) return;
 
@@ -122,7 +127,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
   Future<void> _confirmDeleteGoal(SavingsGoal goal) async {
     if (goal.id == null) {
-      _showMessage('Impossible dâ€™identifier cet objectif.');
+      _showMessage('Impossible d’identifier cet objectif.');
       return;
     }
 
@@ -143,8 +148,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
         ),
         content: Text(
           'Voulez-vous vraiment supprimer "${goal.name}" ?\n\n'
-              'Toutes les contributions associÃ©es Ã  cet objectif '
-              'seront Ã©galement supprimÃ©es. Cette action est irrÃ©versible.',
+              'Toutes les contributions associées à cet objectif '
+              'seront également supprimées. Cette action est irréversible.',
         ),
         actions: [
           TextButton(
@@ -175,7 +180,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
       if (!mounted) return;
 
-      _showMessage('Objectif supprimÃ© avec succÃ¨s.');
+      _showMessage('Objectif supprimé avec succès.');
     } catch (e) {
       if (!mounted) return;
 
@@ -186,7 +191,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
   Future<void> _showAddContributionDialog(SavingsGoal goal) async {
     if (goal.id == null) {
-      _showMessage('Impossible dâ€™identifier cet objectif.');
+      _showMessage('Impossible d’identifier cet objectif.');
       return;
     }
 
@@ -210,18 +215,18 @@ class _SavingsScreenState extends State<SavingsScreen> {
         _dataFuture = _fetchData();
       });
 
-      _showMessage('Contribution ajoutÃ©e avec succÃ¨s.');
+      _showMessage('Contribution ajoutée avec succès.');
     } catch (e) {
       if (!mounted) return;
 
       _showMessage(
-        'Erreur lors de lâ€™ajout de la contribution : $e',
+        'Erreur lors de l’ajout de la contribution : $e',
       );
     }
   }
   Future<void> _showContributionHistory(SavingsGoal goal) async {
     if (goal.id == null) {
-      _showMessage('Impossible dâ€™identifier cet objectif.');
+      _showMessage('Impossible d’identifier cet objectif.');
       return;
     }
 
@@ -239,7 +244,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
     if (!mounted) return;
 
-    // Actualiser les objectifs aprÃ¨s la fermeture de l'historique.
+    // Actualiser les objectifs après la fermeture de l'historique.
     setState(() {
       _dataFuture = _fetchData();
     });
@@ -280,7 +285,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
       if (!mounted) return;
 
       setState(_loadData);
-      _showMessage('Vous participez maintenant Ã  ce dÃ©fi !');
+      _showMessage('Vous participez maintenant à ce défi !');
     } catch (e) {
       if (!mounted) return;
 
@@ -292,7 +297,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
       String challengeTitle,
       ) async {
     if (participation.id == null) {
-      _showMessage('Impossible dâ€™identifier cette participation.');
+      _showMessage('Impossible d’identifier cette participation.');
       return;
     }
 
@@ -305,15 +310,15 @@ class _SavingsScreenState extends State<SavingsScreen> {
           borderRadius: BorderRadius.circular(18),
         ),
         title: const Text(
-          'Abandonner ce dÃ©fi ?',
+          'Abandonner ce défi ?',
           style: TextStyle(
             color: AppColors.navy,
             fontWeight: FontWeight.bold,
           ),
         ),
         content: Text(
-          'Voulez-vous vraiment abandonner le dÃ©fi "$challengeTitle" ?\n\n'
-              'Votre participation sera conservÃ©e dans votre historique.',
+          'Voulez-vous vraiment abandonner le défi "$challengeTitle" ?\n\n'
+              'Votre participation sera conservée dans votre historique.',
         ),
         actions: [
           TextButton(
@@ -346,11 +351,11 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
       if (!mounted) return;
 
-      _showMessage('Vous avez abandonnÃ© ce dÃ©fi.');
+      _showMessage('Vous avez abandonné ce défi.');
     } catch (e) {
       if (!mounted) return;
 
-      _showMessage('Erreur lors de lâ€™abandon du dÃ©fi : $e');
+      _showMessage('Erreur lors de l’abandon du défi : $e');
     }
   }
   String _formatAmount(double amount) {
@@ -378,7 +383,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
           Expanded(
             child: _sectionButton(
               index: 1,
-              title: 'DÃ©fis dâ€™Ã©pargne',
+              title: 'Défis d’épargne',
               count: challengesCount,
               icon: Icons.emoji_events_outlined,
             ),
@@ -399,7 +404,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
           Expanded(
             child: _challengeSubsectionButton(
               index: 0,
-              title: 'DÃ©fis',
+              title: 'Défis',
               count: challengesCount,
               icon: Icons.emoji_events_outlined,
             ),
@@ -464,7 +469,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
             ),
             const SizedBox(height: 3),
             Text(
-              '$count Ã©lÃ©ment${count > 1 ? 's' : ''}',
+              '$count élément${count > 1 ? 's' : ''}',
               style: TextStyle(
                 color: selected
                     ? AppColors.white.withValues(alpha: 0.8)
@@ -629,7 +634,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   // =====================================================
-  // HEADER - MÃŠME STYLE QUE HISTORY
+  // HEADER - MÊME STYLE QUE HISTORY
   // =====================================================
 
   Widget _buildHeader(double totalSaved, int goalsCount) {
@@ -646,7 +651,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
       ),
       child: Stack(
         children: [
-          // Halo turquoise dÃ©coratif
+          // Halo turquoise décoratif
           Positioned(
             right: -60,
             top: -40,
@@ -675,6 +680,15 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   // Titre et actualisation
                   Row(
                     children: [
+                      IconButton(
+                        tooltip: 'Retour à l’accueil',
+                        onPressed: widget.onBack,
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          color: AppColors.white,
+                          size: 21,
+                        ),
+                      ),
                       const Icon(
                         Icons.savings_outlined,
                         color: AppColors.white,
@@ -683,7 +697,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                       const SizedBox(width: 12),
                       const Expanded(
                         child: Text(
-                          'Mon Ã©pargne',
+                          'Mon épargne',
                           style: TextStyle(
                             color: AppColors.white,
                             fontSize: 24,
@@ -704,7 +718,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Carte rÃ©capitulative
+                  // Carte récapitulative
                   _buildSavingsSummary(totalSaved, goalsCount),
                 ],
               ),
@@ -738,7 +752,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
               ),
               SizedBox(width: 8),
               Text(
-                'TOTAL Ã‰CONOMISÃ‰',
+                'TOTAL ÉCONOMISÉ',
                 style: TextStyle(
                   color: AppColors.white,
                   fontSize: 11,
@@ -827,7 +841,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
               icon: Icons.savings_outlined,
               title: 'Aucun objectif pour le moment',
               description:
-              'CrÃ©ez votre premier objectif et commencez Ã  Ã©conomiser.',
+              'Créez votre premier objectif et commencez à économiser.',
             )
           else
             ...goals.map(_buildGoalCard),
@@ -840,7 +854,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   Widget _buildGoalCard(SavingsGoal goal) {
     final percentage = (goal.progress * 100).round();
 
-    // DÃ©terminer le statut de l'objectif.
+    // Déterminer le statut de l'objectif.
     final now = DateTime.now();
     final deadline = goal.deadline;
 
@@ -860,7 +874,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
       statusBackground = AppColors.emerald.withValues(alpha: 0.10);
       statusIcon = Icons.check_circle_outline;
     } else if (isExpired) {
-      status = 'DÃ©lai dÃ©passÃ©';
+      status = 'Délai dépassé';
       statusColor = Colors.red;
       statusBackground = Colors.red.withValues(alpha: 0.08);
       statusIcon = Icons.warning_amber_rounded;
@@ -902,7 +916,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 child: Text(
                   deadline == null
                       ? 'Sans date limite'
-                      : 'Ã‰chÃ©ance : ${_formatDate(deadline)}',
+                      : 'Échéance : ${_formatDate(deadline)}',
                   style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 11,
@@ -921,7 +935,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   Icons.more_vert,
                   color: AppColors.textSecondary,
                 ),
-                tooltip: 'Options de lâ€™objectif',
+                tooltip: 'Options de l’objectif',
                 onSelected: (value) {
                   if (value == 'edit') {
                     _showEditGoalDialog(goal);
@@ -1032,7 +1046,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
           const SizedBox(height: 13),
 
           _amountRow(
-            'Ã‰conomisÃ©',
+            'Économisé',
             _formatAmount(goal.savedAmount),
             bold: true,
           ),
@@ -1077,7 +1091,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     Icons.history,
                     size: 17,
                   ),
-                  label: const Text('Voir lâ€™historique'),
+                  label: const Text('Voir l’historique'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.navy,
                     padding: EdgeInsets.zero,
@@ -1120,7 +1134,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   // =====================================================
-  // DÃ‰FIS
+  // DÉFIS
   // =====================================================
 
 
@@ -1141,7 +1155,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
           const SizedBox(height: 12),
 
-          // CONTENU DU BOUTON DÃ‰FIS
+          // CONTENU DU BOUTON DÉFIS
           if (_selectedChallengeSection == 0) ...[
             const Row(
               children: [
@@ -1157,8 +1171,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
             if (challenges.isEmpty)
               _buildEmptyState(
                 icon: Icons.emoji_events_outlined,
-                title: 'Aucun dÃ©fi disponible',
-                description: 'De nouveaux dÃ©fis seront bientÃ´t proposÃ©s.',
+                title: 'Aucun défi disponible',
+                description: 'De nouveaux défis seront bientôt proposés.',
               )
             else
               ...challenges.map((challenge) {
@@ -1218,7 +1232,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
             icon: Icons.history_rounded,
             title: 'Aucune participation',
             description:
-            'Vos participations aux dÃ©fis apparaÃ®tront ici.',
+            'Vos participations aux défis apparaîtront ici.',
           )
         else
           ...history.map((participation) {
@@ -1226,7 +1240,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 .where((c) => c.id == participation.challengeId)
                 .firstOrNull;
 
-            final title = challenge?.title ?? 'DÃ©fi indisponible';
+            final title = challenge?.title ?? 'Défi indisponible';
 
             Color statusColor;
             String statusLabel;
@@ -1241,13 +1255,13 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
               case 'termine':
                 statusColor = AppColors.emerald;
-                statusLabel = 'TerminÃ©';
+                statusLabel = 'Terminé';
                 statusIcon = Icons.check_circle_outline;
                 break;
 
               case 'abandonne':
                 statusColor = Colors.red.shade700;
-                statusLabel = 'AbandonnÃ©';
+                statusLabel = 'Abandonné';
                 statusIcon = Icons.cancel_outlined;
                 break;
 
@@ -1325,7 +1339,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                       ),
                       const SizedBox(width: 7),
                       Text(
-                        'DÃ©but : ${_formatDate(participation.startDate)}',
+                        'Début : ${_formatDate(participation.startDate)}',
                         style: const TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11,
@@ -1491,8 +1505,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   const SizedBox(width: 8),
                   Text(
                     isParticipating
-                        ? 'Abandonner le dÃ©fi'
-                        : 'Participer au dÃ©fi',
+                        ? 'Abandonner le défi'
+                        : 'Participer au défi',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -1529,7 +1543,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   // =====================================================
-  // Ã‰TAT VIDE
+  // ÉTAT VIDE
   // =====================================================
 
   Widget _buildEmptyState({
@@ -1597,7 +1611,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Impossible de charger les donnÃ©es',
+                'Impossible de charger les données',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
@@ -1617,7 +1631,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 onPressed: () {
                   setState(_loadData);
                 },
-                child: const Text('RÃ©essayer'),
+                child: const Text('Réessayer'),
               ),
             ],
           ),
@@ -1639,7 +1653,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 }
 
 // =======================================================
-// DONNÃ‰ES DE L'Ã‰CRAN
+// DONNÉES DE L'ÉCRAN
 // =======================================================
 
 class _SavingsData {

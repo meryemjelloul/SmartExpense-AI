@@ -7,7 +7,7 @@
   final DateTime createdAt;
   final bool active;
 
-  // Montant calculÃ© Ã  partir des contributions SQLite
+  // Montant calculé à partir des contributions SQLite
   final double savedAmount;
 
   SavingsGoal({

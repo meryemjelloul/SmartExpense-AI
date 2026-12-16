@@ -4,7 +4,7 @@ import '../../../database/database_helper.dart';
 import '../models/expense_model.dart';
 
 class HistoryRepository {
-  /// Signal partagÃ© : quand un membre ajoute, modifie ou supprime une dÃ©pense,
+  /// Signal partagé : quand un membre ajoute, modifie ou supprime une dépense,
   /// il appelle HistoryRepository.notifyChanged() et l'historique se recharge.
   static ValueNotifier<int> get changes => DatabaseHelper.dataVersion;
 
@@ -29,7 +29,7 @@ class HistoryRepository {
 
   String _day(DateTime date) => date.toIso8601String().substring(0, 10);
 
-  /// Recherche + filtres combinÃ©s (catÃ©gorie, pÃ©riode) + tri par date.
+  /// Recherche + filtres combinés (catégorie, période) + tri par date.
   Future<List<Expense>> getExpenses({
     String query = '',
     DateTime? startDate,
@@ -69,7 +69,7 @@ class HistoryRepository {
     return result.map((map) => Expense.fromMap(map)).toList();
   }
 
-  // MÃ©thodes existantes conservÃ©es pour ne rien casser.
+  // Méthodes existantes conservées pour ne rien casser.
   Future<List<Expense>> getAllExpenses() => getExpenses();
 
   Future<List<Expense>> searchExpenses(String query) =>
@@ -99,7 +99,7 @@ class HistoryRepository {
     );
   }
 
-  // 5. Calculer les dÃ©penses totales par catÃ©gorie
+  // 5. Calculer les dépenses totales par catégorie
   Future<List<Map<String, dynamic>>> getExpensesByCategory({
     DateTime? startDate,
     DateTime? endDate,
@@ -140,7 +140,7 @@ class HistoryRepository {
     ''', arguments);
   }
 
-  // 6. Calculer le total d'une pÃ©riode
+  // 6. Calculer le total d'une période
   Future<double> getPeriodTotal({
     required DateTime startDate,
     required DateTime endDate,
@@ -159,7 +159,7 @@ class HistoryRepository {
     return (result.first['total'] as num).toDouble();
   }
 
-  // 7. Comparer deux pÃ©riodes
+  // 7. Comparer deux périodes
   Future<Map<String, double>> comparePeriods({
     required DateTime firstStart,
     required DateTime firstEnd,

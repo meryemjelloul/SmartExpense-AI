@@ -2,7 +2,7 @@
 
 import '../../../utils/app_colors.dart';
 
-/// RangÃ©e horizontale de filtres en pilules : catÃ©gorie, pÃ©riode, tri, effacer.
+/// Rangée horizontale de filtres en pilules : catégorie, période, tri, effacer.
 class HistoryFilters extends StatelessWidget {
   final String categoryLabel;
   final bool categoryActive;
@@ -52,7 +52,7 @@ class HistoryFilters extends StatelessWidget {
             icon: ascending
                 ? Icons.arrow_upward_rounded
                 : Icons.arrow_downward_rounded,
-            label: ascending ? 'Plus ancien' : 'Plus rÃ©cent',
+            label: ascending ? 'Plus ancien' : 'Plus récent',
             active: ascending,
             onTap: onSortTap,
           ),

@@ -41,7 +41,7 @@ class CategoryChart extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'RÃ©partition par catÃ©gorie',
+            'Répartition par catégorie',
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
@@ -50,7 +50,7 @@ class CategoryChart extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Visualisez oÃ¹ va votre argent',
+            'Visualisez où va votre argent',
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textSecondary,
@@ -63,7 +63,7 @@ class CategoryChart extends StatelessWidget {
               padding: EdgeInsets.symmetric(vertical: 35),
               child: Center(
                 child: Text(
-                  'Aucune dÃ©pense disponible pour cette pÃ©riode.',
+                  'Aucune dépense disponible pour cette période.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.textSecondary),
                 ),
@@ -123,7 +123,7 @@ class CategoryChart extends StatelessWidget {
               child: Column(
                 children: [
                   const Text(
-                    'TOTAL DÃ‰PENSÃ‰',
+                    'TOTAL DÉPENSÉ',
                     style: TextStyle(
                       fontSize: 11,
                       letterSpacing: 1,

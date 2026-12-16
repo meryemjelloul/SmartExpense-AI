@@ -13,7 +13,7 @@ class ExpenseRepository {
     return '$year-$month-$day';
   }
 
-  // Ajouter une dÃ©pense
+  // Ajouter une dépense
   Future<int> addExpense(Expense expense) async {
     final db = await DatabaseHelper.instance.database;
     final id = await db.insert(
@@ -33,10 +33,10 @@ class ExpenseRepository {
     return id;
   }
 
-  // Modifier une dÃ©pense
+  // Modifier une dépense
   Future<int> updateExpense(Expense expense) async {
     if (expense.id == null) {
-      throw ArgumentError('Impossible de modifier une dÃ©pense sans identifiant.');
+      throw ArgumentError('Impossible de modifier une dépense sans identifiant.');
     }
 
     final db = await DatabaseHelper.instance.database;
@@ -60,7 +60,7 @@ class ExpenseRepository {
     return count;
   }
 
-  // Supprimer une dÃ©pense
+  // Supprimer une dépense
   Future<int> deleteExpense(int id) async {
     final db = await DatabaseHelper.instance.database;
 

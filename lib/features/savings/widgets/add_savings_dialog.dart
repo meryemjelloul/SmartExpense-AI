@@ -82,7 +82,7 @@ class _AddSavingsDialogState extends State<AddSavingsDialog> {
       initialDate: _selectedDeadline ?? now,
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: DateTime(now.year + 10),
-      helpText: 'SÃ©lectionner une date limite',
+      helpText: 'Sélectionner une date limite',
       cancelText: 'Annuler',
       confirmText: 'Confirmer',
     );
@@ -138,7 +138,7 @@ class _AddSavingsDialogState extends State<AddSavingsDialog> {
         borderRadius: BorderRadius.circular(20),
       ),
       title: Text(
-        _isEditing ? 'Modifier lâ€™objectif' : 'Nouvel objectif dâ€™Ã©pargne',
+        _isEditing ? 'Modifier l’objectif' : 'Nouvel objectif d’épargne',
         style: const TextStyle(
           color: Color(0xFF142D4E),
           fontWeight: FontWeight.bold,
@@ -155,13 +155,13 @@ class _AddSavingsDialogState extends State<AddSavingsDialog> {
                 controller: _nameController,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: _inputDecoration(
-                  label: 'Nom de lâ€™objectif',
+                  label: 'Nom de l’objectif',
                   icon: Icons.flag_outlined,
                   hint: 'Ex. Acheter un ordinateur',
                 ),
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
-                    return 'Veuillez saisir le nom de lâ€™objectif';
+                    return 'Veuillez saisir le nom de l’objectif';
                   }
                   return null;
                 },
@@ -175,7 +175,7 @@ class _AddSavingsDialogState extends State<AddSavingsDialog> {
                 decoration: _inputDecoration(
                   label: 'Description (facultative)',
                   icon: Icons.description_outlined,
-                  hint: 'DÃ©crivez votre objectif',
+                  hint: 'Décrivez votre objectif',
                 ),
               ),
               const SizedBox(height: 16),
@@ -200,7 +200,7 @@ class _AddSavingsDialogState extends State<AddSavingsDialog> {
                   );
 
                   if (amount == null || amount <= 0) {
-                    return 'Saisissez un montant supÃ©rieur Ã  0';
+                    return 'Saisissez un montant supérieur à 0';
                   }
 
                   return null;
@@ -218,7 +218,7 @@ class _AddSavingsDialogState extends State<AddSavingsDialog> {
                   ),
                   child: Text(
                     _selectedDeadline == null
-                        ? 'Aucune date sÃ©lectionnÃ©e'
+                        ? 'Aucune date sélectionnée'
                         : _formatDate(_selectedDeadline!),
                     style: TextStyle(
                       color: _selectedDeadline == null
