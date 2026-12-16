@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:smart_expense_ai/screens/expenses/expenses_screen.dart';
 
 import 'screens/main_screen.dart';
 import 'utils/app_colors.dart';

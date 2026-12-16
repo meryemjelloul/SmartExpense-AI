@@ -11,7 +11,7 @@ import 'dashboard_screen.dart';
 import 'expenses/expense_form_screen.dart';
 import 'settings_screen.dart';
 
-/// Écran principal de SmartExpense AI.
+// Écran principal de SmartExpense AI.
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -44,56 +44,14 @@ class _MainScreenState extends State<MainScreen> {
     });
   }
 
-  /// Ouvre le formulaire, enregistre la dépense,
-  /// puis redirige vers l'Historique.
-  Future<void> openAddExpense() async {
-    final result = await Navigator.push<legacy.Expense>(
+  // Ouvre directement le formulaire de dépense.
+  void openAddExpense() {
+    Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const ExpenseFormScreen(),
+        builder: (context) => const ExpenseFormScreen(),
       ),
     );
-
-    if (result == null || !mounted) return;
-
-    try {
-      final insertedId = await _expenseService.addExpense(result);
-
-      if (!mounted) return;
-
-      setState(() {
-        _showSavings = false;
-
-        // Réinitialiser le filtre de catégorie.
-        _selectedCategoryId = null;
-        _selectedCategoryName = null;
-
-        // Identifier la nouvelle dépense.
-        _highlightedExpenseId = insertedId;
-
-        // Recréer l'Historique pour actualiser son affichage.
-        _historyKey++;
-
-        // Ouvrir l'onglet Historique.
-        _selectedIndex = 1;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Dépense enregistrée'),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Erreur lors de l’enregistrement : $e',
-          ),
-        ),
-      );
-    }
   }
 
   void _openStatistics() {
@@ -108,9 +66,7 @@ class _MainScreenState extends State<MainScreen> {
       _selectedCategoryName =
           category['nom_categorie']?.toString() ?? 'Autres';
 
-      // Éviter de réafficher un ancien badge après recréation.
       _highlightedExpenseId = null;
-
       _historyKey++;
       _selectedIndex = 1;
     });
@@ -121,7 +77,6 @@ class _MainScreenState extends State<MainScreen> {
       _showSavings = false;
       _selectedIndex = index;
 
-      // Ne pas conserver un ancien ID pour une future recréation.
       if (index != 1) {
         _highlightedExpenseId = null;
       }
@@ -130,7 +85,6 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
       body: _showSavings
           ? SavingsScreen(onBack: _closeSavings)

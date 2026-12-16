@@ -1,5 +1,4 @@
-﻿
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../../../utils/app_colors.dart';
 import '../models/expense_model.dart';
@@ -10,12 +9,16 @@ class ExpenseItem extends StatelessWidget {
   final Expense expense;
   final VoidCallback? onTap;
   final bool isNew;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const ExpenseItem({
     super.key,
     required this.expense,
     this.onTap,
     this.isNew = false,
+    this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -88,7 +91,9 @@ class ExpenseItem extends StatelessWidget {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.emerald.withValues(alpha: 0.12),
+                                color: AppColors.emerald.withValues(
+                                  alpha: 0.12,
+                                ),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Text(
@@ -117,13 +122,65 @@ class ExpenseItem extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text(
-                  formatMad(expense.amount),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      formatMad(expense.amount),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Actions',
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        color: AppColors.textSecondary,
+                      ),
+                      onSelected: (value) {
+                        if (value == 'edit') {
+                          onEdit?.call();
+                        } else if (value == 'delete') {
+                          onDelete?.call();
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem<String>(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.edit_outlined,
+                                color: AppColors.navy,
+                                size: 20,
+                              ),
+                              SizedBox(width: 10),
+                              Text('Modifier'),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuItem<String>(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.delete_outline_rounded,
+                                color: AppColors.expense,
+                                size: 20,
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'Supprimer',
+                                style: TextStyle(color: AppColors.expense),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ],
             ),

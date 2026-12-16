@@ -8,6 +8,9 @@ import '../repositories/history_repository.dart';
 import '../utils/history_utils.dart';
 import '../widgets/expense_item.dart';
 import '../widgets/history_filters.dart';
+import '../../../models/expense.dart' as legacy;
+import '../../../services/expense_service.dart';
+import '../../../screens/expenses/expense_form_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
   final int? initialCategoryId;
@@ -35,14 +38,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
   List<Map<String, dynamic>> _categories = [];
   bool _loading = true;
   String? _error;
+  final ExpenseService _expenseService = ExpenseService();
 
   int? _categoryId;
   String? _categoryName;
   DateTimeRange? _period;
   bool _ascending = false;
 
-  bool get _hasFilters =>
-      _categoryId != null || _period != null || _ascending;
+  bool get _hasFilters => _categoryId != null || _period != null || _ascending;
 
   double get _total => _expenses.fold(0, (sum, e) => sum + e.amount);
 
@@ -142,6 +145,108 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _loadExpenses();
   }
 
+  Future<void> _editExpense(Expense expense) async {
+    if (expense.id == null) return;
+
+    final legacyExpense = legacy.Expense(
+      idDepense: expense.id,
+      description: expense.description,
+      montant: expense.amount,
+      dateDepense: expense.date.toIso8601String().substring(0, 10),
+      idCategorie: expense.categoryId,
+      categorieModifiee: expense.categoryModified,
+      nomCategorie: expense.categoryName,
+      icone: expense.icon,
+      couleur: expense.color,
+    );
+
+    final result = await Navigator.push<legacy.Expense>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExpenseFormScreen(expense: legacyExpense),
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    try {
+      await _expenseService.updateExpense(result);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dépense modifiée avec succès')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur lors de la modification : $e')),
+      );
+    }
+  }
+
+  Future<void> _deleteExpense(Expense expense) async {
+    if (expense.id == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Supprimer cette dépense ?',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'Voulez-vous vraiment supprimer « ${expense.description} » ? '
+              'Cette action est irréversible.',
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'Annuler',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.expense,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await _expenseService.deleteExpense(expense.id!);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Dépense supprimée')));
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur lors de la suppression : $e')),
+      );
+    }
+  }
+
   Future<void> _pickPeriod() async {
     final now = DateTime.now();
     final range = await showDateRangePicker(
@@ -212,15 +317,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   shrinkWrap: true,
                   padding: const EdgeInsets.only(bottom: 12),
                   children: [
-                    _categoryTile(sheetContext, all, 'Toutes les catégories',
-                        Icons.apps_rounded, AppColors.navy),
-                    ..._categories.map((c) => _categoryTile(
+                    _categoryTile(
                       sheetContext,
-                      c['id_categorie'] as int,
-                      c['nom_categorie'] as String,
-                      categoryIcon(c['icone'] as String?),
-                      categoryColor(c['couleur'] as String?),
-                    )),
+                      all,
+                      'Toutes les catégories',
+                      Icons.apps_rounded,
+                      AppColors.navy,
+                    ),
+                    ..._categories.map(
+                          (c) => _categoryTile(
+                        sheetContext,
+                        c['id_categorie'] as int,
+                        c['nom_categorie'] as String,
+                        categoryIcon(c['icone'] as String?),
+                        categoryColor(c['couleur'] as String?),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -237,15 +349,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
         _categoryName = null;
       } else {
         _categoryId = selected;
-        _categoryName = _categories.firstWhere(
-                (c) => c['id_categorie'] == selected)['nom_categorie'] as String;
+        _categoryName =
+        _categories.firstWhere(
+              (c) => c['id_categorie'] == selected,
+        )['nom_categorie']
+        as String;
       }
     });
     _loadExpenses();
   }
 
-  Widget _categoryTile(BuildContext sheetContext, int id, String name,
-      IconData icon, Color color) {
+  Widget _categoryTile(
+      BuildContext sheetContext,
+      int id,
+      String name,
+      IconData icon,
+      Color color,
+      ) {
     final isSelected = id == (_categoryId ?? -1);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -339,10 +459,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
               height: 200,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [
-                  AppColors.emerald.withValues(alpha: 0.35),
-                  AppColors.emerald.withValues(alpha: 0.0),
-                ]),
+                gradient: RadialGradient(
+                  colors: [
+                    AppColors.emerald.withValues(alpha: 0.35),
+                    AppColors.emerald.withValues(alpha: 0.0),
+                  ],
+                ),
               ),
             ),
           ),
@@ -354,8 +476,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.receipt_long_rounded,
-                          color: AppColors.white, size: 28),
+                      const Icon(
+                        Icons.receipt_long_rounded,
+                        color: AppColors.white,
+                        size: 28,
+                      ),
                       const SizedBox(width: 12),
                       const Expanded(
                         child: Text(
@@ -370,8 +495,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       IconButton(
                         tooltip: 'Actualiser',
                         onPressed: _loadExpenses,
-                        icon: const Icon(Icons.refresh_rounded,
-                            color: AppColors.white),
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: AppColors.white,
+                        ),
                       ),
                     ],
                   ),
@@ -398,13 +525,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
       decoration: InputDecoration(
         hintText: 'Rechercher une dépense...',
         hintStyle: const TextStyle(color: AppColors.textSecondary),
-        prefixIcon:
-        const Icon(Icons.search_rounded, color: AppColors.textPrimary),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          color: AppColors.textPrimary,
+        ),
         suffixIcon: _searchController.text.isEmpty
             ? null
             : IconButton(
-          icon: const Icon(Icons.close_rounded,
-              color: AppColors.textSecondary),
+          icon: const Icon(
+            Icons.close_rounded,
+            color: AppColors.textSecondary,
+          ),
           onPressed: _clearSearch,
         ),
         filled: true,
@@ -435,8 +566,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
               color: AppColors.expense.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.account_balance_wallet_rounded,
-                color: AppColors.expense),
+            child: const Icon(
+              Icons.account_balance_wallet_rounded,
+              color: AppColors.expense,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -446,7 +579,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 const Text(
                   'Total dépensé',
                   style: TextStyle(
-                      fontSize: 13, color: AppColors.textSecondary),
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -521,6 +656,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
           return ExpenseItem(
             expense: expense,
             isNew: expense.id != null && expense.id == _newExpenseId,
+            onEdit: () => _editExpense(expense),
+            onDelete: () => _deleteExpense(expense),
           );
         },
       ),
@@ -566,11 +703,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
             message,
             textAlign: TextAlign.center,
             style: const TextStyle(
-                fontSize: 14, color: AppColors.textSecondary),
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),
     );
   }
 }
-

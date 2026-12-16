@@ -43,4 +43,5 @@ class Expense {
     'id_categorie': idCategorie,
     'categorie_modifiee': categorieModifiee ? 1 : 0,
   };
+
 }

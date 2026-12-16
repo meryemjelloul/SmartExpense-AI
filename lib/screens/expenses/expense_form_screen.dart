@@ -1,13 +1,22 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/expense.dart';
+import '../../models/category.dart';
+import '../../services/category_service.dart';
+import '../../services/classification_service.dart';
+import '../../services/expense_service.dart';
+import '../../utils/category_icons.dart';
 import '../../utils/app_colors.dart';
 
 class ExpenseFormScreen extends StatefulWidget {
   final Expense? expense;
 
-  const ExpenseFormScreen({super.key, this.expense});
+  const ExpenseFormScreen({
+    super.key,
+    this.expense,
+  });
 
   @override
   State<ExpenseFormScreen> createState() => _ExpenseFormScreenState();
@@ -15,57 +24,34 @@ class ExpenseFormScreen extends StatefulWidget {
 
 class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   final _formKey = GlobalKey<FormState>();
+
   final _descriptionController = TextEditingController();
   final _amountController = TextEditingController();
 
-  DateTime _selectedDate = DateTime.now();
-  int? _selectedCategoryId;
-  bool _categoryModified = false;
+  final ExpenseService _expenseService = ExpenseService();
+  final CategoryService _categoryService = CategoryService();
+  final ClassificationService _classificationService =
+  ClassificationService();
 
-  final List<Map<String, dynamic>> _categories = [
-    {
-      'id': 1,
-      'name': 'Transport',
-      'icon': Icons.directions_bus_rounded,
-      'color': 0xFF2878F0,
-    },
-    {
-      'id': 2,
-      'name': 'Alimentation',
-      'icon': Icons.restaurant_rounded,
-      'color': 0xFFF5A623,
-    },
-    {
-      'id': 3,
-      'name': 'Études',
-      'icon': Icons.school_rounded,
-      'color': 0xFF08B9D5,
-    },
-    {
-      'id': 4,
-      'name': 'Logement',
-      'icon': Icons.home_rounded,
-      'color': 0xFF00CFA5,
-    },
-    {
-      'id': 5,
-      'name': 'Santé',
-      'icon': Icons.medical_services_rounded,
-      'color': 0xFFF45B69,
-    },
-    {
-      'id': 6,
-      'name': 'Loisirs',
-      'icon': Icons.sports_esports_rounded,
-      'color': 0xFF8B5CF6,
-    },
-    {
-      'id': 7,
-      'name': 'Autres',
-      'icon': Icons.category_rounded,
-      'color': 0xFF718096,
-    },
-  ];
+  final List<Map<String, dynamic>> _categories = [];
+
+  DateTime _selectedDate = DateTime.now();
+
+  int? _selectedCategoryId;
+
+  bool _categoryModified = false;
+  bool _isLoadingCategories = true;
+  bool _isClassifying = false;
+  bool _isSaving = false;
+
+  String? _suggestedKeyword;
+  String? _loadingError;
+
+  int _classificationRequest = 0;
+
+  // --------------------------------------------------
+  // INITIALISATION
+  // --------------------------------------------------
 
   @override
   void initState() {
@@ -74,69 +60,247 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (widget.expense != null) {
       _descriptionController.text = widget.expense!.description;
       _amountController.text = widget.expense!.montant.toString();
-      _selectedDate = DateTime.parse(widget.expense!.dateDepense);
+
+      _selectedDate = DateTime.parse(
+        widget.expense!.dateDepense,
+      );
+
       _selectedCategoryId = widget.expense!.idCategorie;
       _categoryModified = widget.expense!.categorieModifiee;
-    } else {
-      _selectedCategoryId = 7;
     }
 
     _descriptionController.addListener(_suggestCategory);
+
+    _loadCategories();
   }
 
-  void _suggestCategory() {
-    if (widget.expense != null || _categoryModified) return;
+  @override
+  void dispose() {
+    _classificationRequest++;
 
-    final description = _descriptionController.text.toLowerCase().trim();
-    int suggestedId = 7;
+    _descriptionController.removeListener(_suggestCategory);
+    _descriptionController.dispose();
+    _amountController.dispose();
 
-    if (description.contains('taxi') ||
-        description.contains('bus') ||
-        description.contains('train') ||
-        description.contains('transport')) {
-      suggestedId = 1;
-    } else if (description.contains('restaurant') ||
-        description.contains('cafe') ||
-        description.contains('café') ||
-        description.contains('supermarche') ||
-        description.contains('supermarché') ||
-        description.contains('repas')) {
-      suggestedId = 2;
-    } else if (description.contains('livre') ||
-        description.contains('formation') ||
-        description.contains('ecole') ||
-        description.contains('école') ||
-        description.contains('universite') ||
-        description.contains('université')) {
-      suggestedId = 3;
-    } else if (description.contains('loyer') ||
-        description.contains('electricite') ||
-        description.contains('électricité')) {
-      suggestedId = 4;
-    } else if (description.contains('pharmacie') ||
-        description.contains('medicament') ||
-        description.contains('médicament') ||
-        description.contains('médecin')) {
-      suggestedId = 5;
-    } else if (description.contains('cinema') ||
-        description.contains('cinéma') ||
-        description.contains('jeu') ||
-        description.contains('sortie')) {
-      suggestedId = 6;
-    }
+    super.dispose();
+  }
 
-    if (_selectedCategoryId != suggestedId && mounted) {
-      setState(() => _selectedCategoryId = suggestedId);
+  // --------------------------------------------------
+  // CHARGEMENT DES CATEGORIES DEPUIS SQLITE
+  // --------------------------------------------------
+
+  Future<void> _loadCategories() async {
+    try {
+      await _categoryService.initializeDefaultRules();
+
+      final rows = await _categoryService.getCategories();
+
+      final categories = rows.map((row) {
+        final category = Category.fromMap(row);
+
+        return <String, dynamic>{
+          'id': category.idCategorie!,
+          'name': category.nomCategorie,
+          'icon': iconFromName(category.icone),
+          'color': _parseColor(category.couleur),
+        };
+      }).toList();
+
+      if (!mounted) return;
+
+      setState(() {
+        _categories
+          ..clear()
+          ..addAll(categories);
+
+        final selectedExists = _categories.any(
+              (category) => category['id'] == _selectedCategoryId,
+        );
+
+        if (!selectedExists) {
+          _selectedCategoryId = _getDefaultCategoryId();
+        }
+
+        _isLoadingCategories = false;
+        _loadingError = null;
+      });
+
+      if (widget.expense == null &&
+          _descriptionController.text.trim().isNotEmpty) {
+        _suggestCategory();
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingCategories = false;
+        _loadingError = 'Impossible de charger les catégories.';
+      });
+
+      debugPrint('Erreur chargement catégories : $e');
     }
   }
+
+  int? _getDefaultCategoryId() {
+    final autres = _categories.where(
+          (category) =>
+      (category['name'] as String).toLowerCase() == 'autres',
+    );
+
+    if (autres.isNotEmpty) {
+      return autres.first['id'] as int;
+    }
+
+    if (_categories.isNotEmpty) {
+      return _categories.first['id'] as int;
+    }
+
+    return null;
+  }
+
+  // --------------------------------------------------
+  // COULEURS
+  // --------------------------------------------------
+
+  int _parseColor(String? hex) {
+    if (hex == null || hex.trim().isEmpty) {
+      return 0xFF718096;
+    }
+
+    String value = hex.trim().replaceAll('#', '');
+
+    if (value.startsWith('0x')) {
+      value = value.substring(2);
+    }
+
+    final parsed = int.tryParse(value, radix: 16);
+
+    if (parsed == null) {
+      return 0xFF718096;
+    }
+
+    if (value.length == 6) {
+      return 0xFF000000 | parsed;
+    }
+
+    return parsed;
+  }
+
+  // --------------------------------------------------
+  // CATEGORISATION AUTOMATIQUE
+  // --------------------------------------------------
+
+  Future<void> _suggestCategory() async {
+    if (widget.expense != null) return;
+    if (_categoryModified) return;
+    if (_categories.isEmpty) return;
+
+    final request = ++_classificationRequest;
+
+    final description = _descriptionController.text.trim();
+
+    if (description.isEmpty) {
+      if (!mounted) return;
+
+      setState(() {
+        _isClassifying = false;
+        _suggestedKeyword = null;
+        _selectedCategoryId = _getDefaultCategoryId();
+      });
+
+      return;
+    }
+
+    setState(() {
+      _isClassifying = true;
+    });
+
+    try {
+      final result = await _classificationService.classify(
+        description,
+      );
+
+      if (!mounted) return;
+      if (request != _classificationRequest) return;
+
+      if (_descriptionController.text.trim() != description) {
+        return;
+      }
+
+      if (result == null) {
+        setState(() {
+          _isClassifying = false;
+        });
+
+        return;
+      }
+
+      final categoryExists = _categories.any(
+            (category) => category['id'] == result.idCategorie,
+      );
+
+      if (!categoryExists) {
+        setState(() {
+          _isClassifying = false;
+        });
+
+        return;
+      }
+
+      setState(() {
+        _selectedCategoryId = result.idCategorie;
+        _suggestedKeyword = result.motCle;
+        _isClassifying = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      if (request != _classificationRequest) return;
+
+      setState(() {
+        _isClassifying = false;
+      });
+
+      debugPrint('Erreur classification : $e');
+    }
+  }
+
+  // --------------------------------------------------
+  // CATEGORIE SELECTIONNEE
+  // --------------------------------------------------
+
+  Map<String, dynamic> get _selectedCategory {
+    if (_categories.isEmpty) {
+      return {
+        'id': -1,
+        'name': 'Aucune catégorie',
+        'icon': Icons.category_rounded,
+        'color': 0xFF718096,
+      };
+    }
+
+    return _categories.firstWhere(
+          (category) => category['id'] == _selectedCategoryId,
+      orElse: () => _categories.first,
+    );
+  }
+
+  // --------------------------------------------------
+  // CALENDRIER
+  // --------------------------------------------------
 
   Future<void> _selectDate() async {
     final today = DateUtils.dateOnly(DateTime.now());
     final firstDate = DateTime(2000);
 
     DateTime initialDate = DateUtils.dateOnly(_selectedDate);
-    if (initialDate.isAfter(today)) initialDate = today;
-    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+
+    if (initialDate.isAfter(today)) {
+      initialDate = today;
+    }
+
+    if (initialDate.isBefore(firstDate)) {
+      initialDate = firstDate;
+    }
 
     final date = await showDatePicker(
       context: context,
@@ -162,7 +326,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     );
 
     if (date != null && mounted) {
-      setState(() => _selectedDate = date);
+      setState(() {
+        _selectedDate = date;
+      });
     }
   }
 
@@ -172,19 +338,23 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         '${date.year}';
   }
 
-  Map<String, dynamic> get _selectedCategory {
-    return _categories.firstWhere(
-      (category) => category['id'] == _selectedCategoryId,
-      orElse: () => _categories.last,
-    );
-  }
+  // --------------------------------------------------
+  // VALIDATION
+  // --------------------------------------------------
 
   String? _validateDescription(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Veuillez saisir une description';
     }
-    if (value.trim().length < 2) return 'Minimum 2 caractères';
-    if (value.trim().length > 100) return 'Maximum 100 caractères';
+
+    if (value.trim().length < 2) {
+      return 'La description doit contenir au moins 2 caractères';
+    }
+
+    if (value.trim().length > 100) {
+      return 'La description ne doit pas dépasser 100 caractères';
+    }
+
     return null;
   }
 
@@ -201,6 +371,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     }
 
     final amount = double.tryParse(montant);
+
     if (amount == null || !amount.isFinite || amount <= 0) {
       return 'Le montant doit être supérieur à zéro';
     }
@@ -209,63 +380,115 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   }
 
   String? _validateDate() {
-    if (DateUtils.dateOnly(_selectedDate)
-        .isAfter(DateUtils.dateOnly(DateTime.now()))) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final selectedDate = DateUtils.dateOnly(_selectedDate);
+
+    if (selectedDate.isAfter(today)) {
       return 'La date ne peut pas être dans le futur';
     }
+
     return null;
   }
 
-  void _saveExpense() {
+  // --------------------------------------------------
+  // ENREGISTREMENT SQLITE
+  // --------------------------------------------------
+
+  Future<void> _saveExpense() async {
+    if (_isSaving) return;
+
+    if (_isLoadingCategories) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chargement des catégories en cours...'),
+        ),
+      );
+      return;
+    }
+
     if (!_formKey.currentState!.validate()) return;
 
     final dateError = _validateDate();
+
     if (dateError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(dateError), backgroundColor: Colors.redAccent),
+        SnackBar(
+          content: Text(dateError),
+          backgroundColor: Colors.redAccent,
+        ),
       );
       return;
     }
 
     final categoryExists = _categories.any(
-      (category) => category['id'] == _selectedCategoryId,
+          (category) => category['id'] == _selectedCategoryId,
     );
 
     if (!categoryExists || _selectedCategoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Veuillez choisir une catégorie valide')),
+        const SnackBar(
+          content: Text('Veuillez choisir une catégorie valide'),
+        ),
       );
       return;
     }
 
-    final montant = double.parse(
-      _amountController.text.trim().replaceAll(',', '.'),
-    );
+    setState(() {
+      _isSaving = true;
+    });
 
-    final expense = Expense(
-      idDepense: widget.expense?.idDepense,
-      description: _descriptionController.text.trim(),
-      montant: montant,
-      dateDepense:
-          '${_selectedDate.year}-'
-          '${_selectedDate.month.toString().padLeft(2, '0')}-'
-          '${_selectedDate.day.toString().padLeft(2, '0')}',
-      idCategorie: _selectedCategoryId!,
-      categorieModifiee: _categoryModified,
-    );
+    try {
+      final montantText = _amountController.text
+          .trim()
+          .replaceAll(',', '.');
 
-    Navigator.pop(context, expense);
+      final montant = double.parse(montantText);
+
+      final expense = Expense(
+        idDepense: widget.expense?.idDepense,
+        description: _descriptionController.text.trim(),
+        montant: montant,
+        dateDepense:
+        '${_selectedDate.year}-'
+            '${_selectedDate.month.toString().padLeft(2, '0')}-'
+            '${_selectedDate.day.toString().padLeft(2, '0')}',
+        idCategorie: _selectedCategoryId!,
+        categorieModifiee: _categoryModified,
+      );
+
+      if (widget.expense == null) {
+        await _expenseService.addExpense(expense);
+      } else {
+        await _expenseService.updateExpense(expense);
+      }
+
+      if (!mounted) return;
+
+// Retourner la dépense enregistrée à la page précédente.
+      Navigator.pop<Expense>(context, expense);
+
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur lors de l’enregistrement : $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
+    }
   }
 
-  @override
-  void dispose() {
-    _descriptionController.removeListener(_suggestCategory);
-    _descriptionController.dispose();
-    _amountController.dispose();
-    super.dispose();
-  }
+  // --------------------------------------------------
+  // EN-TETE
+  // --------------------------------------------------
 
-  // En-tête harmonisé avec SavingsScreen.
   Widget _buildHeader(bool isEditing) {
     return Container(
       width: double.infinity,
@@ -273,7 +496,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [AppColors.navy, AppColors.headerEnd],
+          colors: [
+            AppColors.navy,
+            AppColors.headerEnd,
+          ],
         ),
       ),
       child: Stack(
@@ -350,7 +576,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                           ),
                         ),
                         child: Image.asset(
-                          'lib/assets/images/icon3.png',
+                          'assets/images/icon3.png',
                           fit: BoxFit.contain,
                           errorBuilder: (context, error, stackTrace) {
                             return const Icon(
@@ -382,12 +608,20 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     );
   }
 
+  // --------------------------------------------------
+  // TITRES DES SECTIONS
+  // --------------------------------------------------
+
   Widget _sectionLabel(String title, IconData icon) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
-          Icon(icon, size: 19, color: AppColors.cyan),
+          Icon(
+            icon,
+            size: 19,
+            color: AppColors.cyan,
+          ),
           const SizedBox(width: 9),
           Text(
             title,
@@ -402,14 +636,31 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     );
   }
 
-  InputDecoration _inputDecoration(String hint, IconData icon) {
+  // --------------------------------------------------
+  // STYLE DES CHAMPS
+  // --------------------------------------------------
+
+  InputDecoration _inputDecoration(
+      String hint,
+      IconData icon,
+      ) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFFA0AEC0), fontSize: 14),
-      prefixIcon: Icon(icon, color: AppColors.cyan, size: 22),
+      hintStyle: const TextStyle(
+        color: Color(0xFFA0AEC0),
+        fontSize: 14,
+      ),
+      prefixIcon: Icon(
+        icon,
+        color: AppColors.cyan,
+        size: 22,
+      ),
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 19),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 18,
+        vertical: 19,
+      ),
       errorStyle: const TextStyle(fontSize: 11),
       counterStyle: const TextStyle(
         color: AppColors.textSecondary,
@@ -425,7 +676,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: AppColors.cyan, width: 1.6),
+        borderSide: const BorderSide(
+          color: AppColors.cyan,
+          width: 1.6,
+        ),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -433,17 +687,27 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+        borderSide: const BorderSide(
+          color: Colors.redAccent,
+          width: 1.5,
+        ),
       ),
     );
   }
+
+  // --------------------------------------------------
+  // CHAMP DATE
+  // --------------------------------------------------
 
   Widget _buildDateField() {
     return InkWell(
       onTap: _selectDate,
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 16),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 17,
+          vertical: 16,
+        ),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
@@ -498,9 +762,27 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     );
   }
 
+  // --------------------------------------------------
+  // CARTE DE SUGGESTION INTELLIGENTE
+  // --------------------------------------------------
+
   Widget _buildSuggestionCard() {
     final category = _selectedCategory;
     final categoryColor = Color(category['color'] as int);
+
+    String statusText;
+
+    if (_isLoadingCategories) {
+      statusText = 'Chargement des catégories...';
+    } else if (_isClassifying) {
+      statusText = 'Analyse de votre description...';
+    } else if (_categoryModified) {
+      statusText = 'Catégorie choisie manuellement';
+    } else if (_suggestedKeyword != null) {
+      statusText = 'Mot-clé détecté : $_suggestedKeyword';
+    } else {
+      statusText = 'Catégorie proposée par défaut';
+    }
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -545,9 +827,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
-                  'Catégorie détectée automatiquement',
-                  style: TextStyle(
+                Text(
+                  statusText,
+                  style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 11,
                   ),
@@ -555,22 +837,38 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              gradient: AppColors.aiGradient,
-              borderRadius: BorderRadius.circular(13),
+          if (_isClassifying || _isLoadingCategories)
+            const SizedBox(
+              height: 22,
+              width: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.3,
+                color: AppColors.electricBlue,
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                gradient: AppColors.aiGradient,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(
+                _categoryModified
+                    ? Icons.check_rounded
+                    : Icons.auto_awesome_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
             ),
-            child: const Icon(
-              Icons.auto_awesome_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
         ],
       ),
     );
   }
+
+  // --------------------------------------------------
+  // BOUTON ENREGISTRER
+  // --------------------------------------------------
 
   Widget _buildSaveButton(bool isEditing) {
     return Container(
@@ -590,21 +888,33 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: _saveExpense,
+          onTap: _isSaving ? null : _saveExpense,
           borderRadius: BorderRadius.circular(18),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                isEditing
-                    ? Icons.save_rounded
-                    : Icons.add_circle_outline_rounded,
-                color: Colors.white,
-                size: 23,
-              ),
+              if (_isSaving)
+                const SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              else
+                Icon(
+                  isEditing
+                      ? Icons.save_rounded
+                      : Icons.add_circle_outline_rounded,
+                  color: Colors.white,
+                  size: 23,
+                ),
               const SizedBox(width: 11),
               Text(
-                isEditing
+                _isSaving
+                    ? 'Enregistrement...'
+                    : isEditing
                     ? 'Enregistrer les modifications'
                     : 'Enregistrer la dépense',
                 style: const TextStyle(
@@ -620,15 +930,28 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     );
   }
 
+  // --------------------------------------------------
+  // CONTENU DU FORMULAIRE
+  // --------------------------------------------------
+
   Widget _buildFormContent(bool isEditing) {
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionLabel('Description', Icons.edit_note_rounded),
+          // DESCRIPTION
+          _sectionLabel(
+            'Description',
+            Icons.edit_note_rounded,
+          ),
           TextFormField(
             controller: _descriptionController,
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 14,
+            ),
+            cursorColor: AppColors.navy,
             maxLength: 100,
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.next,
@@ -638,41 +961,59 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             ),
             validator: _validateDescription,
           ),
+
           const SizedBox(height: 21),
 
-          _sectionLabel('Montant', Icons.payments_outlined),
+          // MONTANT
+          _sectionLabel(
+            'Montant',
+            Icons.payments_outlined,
+          ),
           TextFormField(
             controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 14,
+            ),
+            cursorColor: AppColors.navy,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
             textInputAction: TextInputAction.done,
-            decoration:
-                _inputDecoration(
-                  'Ex : 25.00',
-                  Icons.account_balance_wallet_outlined,
-                ).copyWith(
-                  suffixIcon: const Padding(
-                    padding: EdgeInsets.only(right: 15),
-                    child: Center(
-                      widthFactor: 1,
-                      child: Text(
-                        'MAD',
-                        style: TextStyle(
-                          color: AppColors.emerald,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
+            decoration: _inputDecoration(
+              'Ex : 25.00',
+              Icons.account_balance_wallet_outlined,
+            ).copyWith(
+              suffixIcon: const Padding(
+                padding: EdgeInsets.only(right: 15),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(
+                    'MAD',
+                    style: TextStyle(
+                      color: AppColors.emerald,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
                     ),
                   ),
                 ),
+              ),
+            ),
             validator: _validateAmount,
           ),
+
           const SizedBox(height: 23),
 
-          _sectionLabel('Date de la dépense', Icons.calendar_month_rounded),
+          // DATE
+          _sectionLabel(
+            'Date de la dépense',
+            Icons.calendar_month_rounded,
+          ),
           _buildDateField(),
+
           const SizedBox(height: 25),
 
+          // CATEGORIE SUGGEREE
           Row(
             children: [
               Expanded(
@@ -702,13 +1043,35 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               ),
             ],
           ),
+
           _buildSuggestionCard(),
+
           const SizedBox(height: 24),
 
-          _sectionLabel('Changer la catégorie', Icons.category_outlined),
+          // CHANGER LA CATEGORIE
+          _sectionLabel(
+            'Changer la catégorie',
+            Icons.category_outlined,
+          ),
+
           DropdownButtonFormField<int>(
-            initialValue: _selectedCategoryId,
+            key: ValueKey(_selectedCategoryId),
+            initialValue: _categories.any(
+                  (category) => category['id'] == _selectedCategoryId,
+            )
+                ? _selectedCategoryId
+                : null,
             isExpanded: true,
+
+            // Fond blanc du menu déroulant.
+            dropdownColor: Colors.white,
+
+            // Texte de la catégorie sélectionnée en noir.
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 14,
+            ),
+
             icon: const Icon(
               Icons.keyboard_arrow_down_rounded,
               color: AppColors.textSecondary,
@@ -718,43 +1081,87 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               Icons.grid_view_rounded,
             ),
             items: _categories.map((category) {
-              final color = Color(category['color'] as int);
+              final color = Color(
+                category['color'] as int,
+              );
 
               return DropdownMenuItem<int>(
                 value: category['id'] as int,
                 child: Row(
                   children: [
-                    Icon(category['icon'] as IconData, color: color, size: 21),
+                    Icon(
+                      category['icon'] as IconData,
+                      color: color,
+                      size: 21,
+                    ),
                     const SizedBox(width: 12),
-                    Text(
-                      category['name'] as String,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
+                    Flexible(
+                      child: Text(
+                        category['name'] as String,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                   ],
                 ),
               );
             }).toList(),
-            onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  _selectedCategoryId = value;
-                  _categoryModified = true;
-                });
-              }
+            onChanged: _isLoadingCategories
+                ? null
+                : (value) {
+              if (value == null) return;
+
+              setState(() {
+                _classificationRequest++;
+
+                _selectedCategoryId = value;
+                _categoryModified = true;
+
+                _isClassifying = false;
+                _suggestedKeyword = null;
+              });
             },
             validator: (value) {
               if (value == null) {
                 return 'Choisissez une catégorie';
               }
+
+              final exists = _categories.any(
+                    (category) => category['id'] == value,
+              );
+
+              if (!exists) {
+                return 'Catégorie invalide';
+              }
+
               return null;
             },
           ),
+
+          if (_loadingError != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _loadingError!,
+              style: const TextStyle(
+                color: Colors.redAccent,
+                fontSize: 12,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _loadCategories,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Réessayer'),
+            ),
+          ],
+
           const SizedBox(height: 32),
 
+          // ENREGISTRER
           _buildSaveButton(isEditing),
+
           const SizedBox(height: 16),
 
           Center(
@@ -785,6 +1192,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     );
   }
 
+  // --------------------------------------------------
+  // BUILD
+  // --------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.expense != null;
@@ -803,19 +1214,20 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         body: Column(
           children: [
             _buildHeader(isEditing),
-
             Expanded(
               child: Container(
                 width: double.infinity,
                 decoration: const BoxDecoration(
                   color: AppColors.background,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
                 ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: EdgeInsets.fromLTRB(
                         20,
                         24,

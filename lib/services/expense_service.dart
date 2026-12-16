@@ -25,20 +25,16 @@ class ExpenseService {
   }
 
   // Ajouter une dépense
-  // Ajouter une dépense et retourner son identifiant SQLite.
   Future<int> addExpense(Expense expense) async {
     final db = await DatabaseHelper.instance.database;
 
-    final id = await db.insert(
+    final insertedId = await db.insert(
       'depenses',
       expense.toMap(),
     );
 
-    DatabaseHelper.notifyChange();
-
-    return id;
+    return insertedId;
   }
-
   // Modifier une dépense
   Future<void> updateExpense(Expense expense) async {
     Database db = await DatabaseHelper.instance.database;
@@ -53,9 +49,8 @@ class ExpenseService {
     DatabaseHelper.notifyChange();
   }
 
-  // Supprimer une dépense
   Future<void> deleteExpense(int id) async {
-    Database db = await DatabaseHelper.instance.database;
+    final db = await DatabaseHelper.instance.database;
 
     await db.delete(
       'depenses',
@@ -65,4 +60,5 @@ class ExpenseService {
 
     DatabaseHelper.notifyChange();
   }
+
 }

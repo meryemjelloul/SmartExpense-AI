@@ -20,6 +20,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   List<Expense> _expenses = [];
   bool _isLoading = true;
+  bool _isAdding = false;
 
   final Map<int, Map<String, dynamic>> _categoryInfo = {
     1: {
@@ -132,29 +133,33 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     }
   }
 
-  // AJOUT
   Future<void> _addExpense() async {
-    final result = await Navigator.push<Expense>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const ExpenseFormScreen(),
-      ),
-    );
+    if (_isAdding) return;
 
-    if (result != null && mounted) {
-      try {
-        await _expenseService.addExpense(result);
+    _isAdding = true;
+
+    try {
+      final result = await Navigator.push<Expense>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const ExpenseFormScreen(),
+        ),
+      );
+
+      if (result != null && mounted) {
         await _loadExpenses();
-      } catch (e) {
-        if (!mounted) return;
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erreur lors de l’ajout : $e'),
-            backgroundColor: AppColors.expense,
-          ),
-        );
       }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur lors de l’ajout : $e'),
+          backgroundColor: AppColors.expense,
+        ),
+      );
+    } finally {
+      _isAdding = false;
     }
   }
 
