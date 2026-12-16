@@ -1,5 +1,6 @@
 import '../database/database_helper.dart';
 import '../models/budget.dart';
+import '../models/expense.dart';
 import '../utils/format.dart';
 
 /// Total dépensé pour une catégorie (pour « Catégories principales »).
@@ -32,6 +33,7 @@ class DashboardData {
   final List<CategoryTotal> topCategories;
   final double totalSemaine; // dépensé depuis lundi (semaine en cours)
   final double totalSemainePrecedente; // dépensé la semaine d'avant
+  final List<Expense> recentes; // les dernières dépenses enregistrées
 
   const DashboardData({
     required this.mois,
@@ -40,6 +42,7 @@ class DashboardData {
     required this.topCategories,
     required this.totalSemaine,
     required this.totalSemainePrecedente,
+    required this.recentes,
   });
 
   bool get hasBudget => budget != null;
@@ -185,6 +188,19 @@ class BudgetService {
     return rows.map(CategoryTotal.fromMap).toList();
   }
 
+  /// Les `limit` dernières dépenses (les plus récentes d'abord).
+  /// Lit `depenses` + `categories` : rien à demander aux autres membres.
+  static Future<List<Expense>> getRecentExpenses({int limit = 3}) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.rawQuery('''
+      SELECT d.*, c.nom_categorie, c.icone, c.couleur
+      FROM depenses d
+      JOIN categories c ON c.id_categorie = d.id_categorie
+      ORDER BY d.date_depense DESC, d.id_depense DESC
+      LIMIT ?''', [limit]);
+    return rows.map(Expense.fromMap).toList();
+  }
+
   static Future<DashboardData> loadDashboard(String mois) async {
     return DashboardData(
       mois: mois,
@@ -193,6 +209,7 @@ class BudgetService {
       topCategories: await getTopCategories(mois),
       totalSemaine: await getTotalSemaine(),
       totalSemainePrecedente: await getTotalSemaine(semainesEnArriere: 1),
+      recentes: await getRecentExpenses(limit: 3),
     );
   }
 }

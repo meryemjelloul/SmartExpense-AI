@@ -130,6 +130,7 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
+
     return Scaffold(
       body: _showSavings
           ? SavingsScreen(onBack: _closeSavings)
@@ -143,6 +144,15 @@ class _MainScreenState extends State<MainScreen> {
         },
         children: [
           DashboardScreen(
+            onSeeAllTransactions: () {
+              setState(() {
+                _selectedCategoryId = null;
+                _selectedCategoryName = null;
+                _highlightedExpenseId = null;
+                _historyKey++;
+                _selectedIndex = 1;
+              });
+            },
             onSeeAllCategories: _openStatistics,
             onOpenSavings: _openSavings,
           ),

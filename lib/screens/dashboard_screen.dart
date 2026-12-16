@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../database/database_helper.dart';
+import '../models/expense.dart';
 import '../services/budget_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/category_icons.dart';
@@ -12,12 +13,16 @@ import '../widgets/week_card.dart';
 /// Écran « Accueil » : budget du mois, total dépensé, reste estimé,
 /// catégories principales, alerte de dépassement.
 class DashboardScreen extends StatefulWidget {
-  /// Branché plus tard par la personne qui assemble la navigation.
+  /// « Voir plus » des transactions : MainScreen ouvre l'historique.
+  final VoidCallback? onSeeAllTransactions;
+
+  /// « Voir tout » des catégories (section gardée en réserve, voir build()).
   final VoidCallback? onSeeAllCategories;
   final VoidCallback? onOpenSavings;
 
   const DashboardScreen({
     super.key,
+    this.onSeeAllTransactions,
     this.onSeeAllCategories,
     this.onOpenSavings,
   });
@@ -98,9 +103,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ],
 
                   const SizedBox(height: 22),
+                  buildRecent(d),
+
+                  const SizedBox(height: 22),
                   buildCategoriesTitle(),
+
                   const SizedBox(height: 10),
                   buildCategories(d),
+                  // Pour remettre les catégories principales, ajoutez ici :
+                  //   const SizedBox(height: 22),
+                  //   buildCategoriesTitle(),
+                  //   const SizedBox(height: 10),
+                  //   buildCategories(d),
                 ],
               ),
             ),
@@ -290,6 +304,100 @@ class _DashboardScreenState extends State<DashboardScreen> {
               style: TextStyle(color: AppColors.navy),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Transactions récentes ----------
+  Widget buildRecentTitle() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        const Text('Transactions récentes',
+            style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.bold)),
+        if (widget.onSeeAllTransactions != null)
+          GestureDetector(
+            onTap: widget.onSeeAllTransactions,
+            child: const Text('Voir plus →',
+                style: TextStyle(
+                    color: AppColors.cyan, fontWeight: FontWeight.w600)),
+          ),
+      ],
+    );
+  }
+
+  /// Grand cadre blanc : titre + « Voir plus » + les 3 transactions.
+  Widget buildRecent(DashboardData d) {
+    return Container(
+      // bas = 8 car chaque ligne a déjà 8 de marge en dessous (8 + 8 = 16)
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x14061B49), blurRadius: 16, offset: Offset(0, 6)),
+        ],
+      ),
+      child: Column(
+        children: [
+          buildRecentTitle(),
+          const SizedBox(height: 12),
+          if (d.recentes.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('Aucune transaction',
+                  style: TextStyle(color: AppColors.textSecondary)),
+            )
+          else
+            ...d.recentes.map(buildExpenseTile),
+        ],
+      ),
+    );
+  }
+
+  /// Une ligne : icône de catégorie, description, date • catégorie, montant.
+  Widget buildExpenseTile(Expense e) {
+    final color = AppColors.fromHex(e.couleur);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.background, // gris clair : visible dans le cadre blanc
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: color.withOpacity(0.15),
+            child: Icon(iconFromName(e.icone), color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(e.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w600)),
+                Text('${formatDate(e.dateDepense)} • ${e.nomCategorie ?? ''}',
+                    style: const TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+              ],
+            ),
+          ),
+          Text('- ${formatMad(e.montant)}',
+              style: const TextStyle(
+                  color: AppColors.expense, fontWeight: FontWeight.bold)),
         ],
       ),
     );
