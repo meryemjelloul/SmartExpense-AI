@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'screens/expenses/expenses_screen.dart';
+import 'screens/main_screen.dart';
 import 'utils/app_colors.dart';
 
 Future<void> main() async {
@@ -51,7 +51,8 @@ class SmartExpenseApp extends StatelessWidget {
         ),
       ),
 
-      home: const ExpensesScreen(),
+      // Écran principal avec navigation
+      home: const MainScreen(),
     );
   }
 }
