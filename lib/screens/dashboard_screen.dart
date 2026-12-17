@@ -8,19 +8,19 @@ import '../utils/category_icons.dart';
 import '../utils/format.dart';
 import '../widgets/budget_card.dart';
 import '../widgets/edit_budget_dialog.dart';
+import '../widgets/header_waves.dart';
 import '../widgets/week_card.dart';
 
-/// Écran « Accueil » : budget du mois, total dépensé, reste estimé,
+/// Écran Accueil : budget du mois, total dépensé, reste estimé,
 /// alerte de dépassement, budget de la semaine et transactions récentes.
 class DashboardScreen extends StatefulWidget {
-  /// « Voir plus » des transactions : MainScreen ouvre l'historique.
+  /// Voir plus des transactions : MainScreen ouvre l'historique.
   final VoidCallback? onSeeAllTransactions;
 
-  /// Plus utilisé (la section catégories a été retirée du Dashboard).
-  /// Gardé seulement pour ne pas casser main_screen.dart s'il le passe encore.
+  /// Gardé pour compatibilité avec main_screen.dart.
   final VoidCallback? onSeeAllCategories;
 
-  /// Carte « Mon épargne » : MainScreen ouvre l'écran d'épargne.
+  /// Carte Mon épargne : MainScreen ouvre l'écran d'épargne.
   final VoidCallback? onOpenSavings;
 
   const DashboardScreen({
@@ -35,14 +35,14 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  DashboardData? data; // null tant que les données ne sont pas chargées
+  DashboardData? data;
 
   @override
   void initState() {
     super.initState();
+
     loadData();
-    // Quand un autre écran modifie la base (ajout d'une dépense...),
-    // dataVersion change et on recharge (ValueNotifier, séance 8).
+
     DatabaseHelper.dataVersion.addListener(loadData);
   }
 
@@ -52,10 +52,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
+  /// Chargement des données du dashboard.
   Future<void> loadData() async {
     final mois = BudgetService.monthKey(DateTime.now());
+
     final result = await BudgetService.loadDashboard(mois);
+
     if (!mounted) return;
+
     setState(() {
       data = result;
     });
@@ -64,10 +68,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final d = data;
+
     if (d == null) {
       return const Scaffold(
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.emerald),
+          child: CircularProgressIndicator(
+            color: AppColors.emerald,
+          ),
         ),
       );
     }
@@ -82,6 +89,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: EdgeInsets.zero,
           children: [
             buildHeader(d),
+
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               child: Column(
@@ -89,15 +97,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 children: [
                   BudgetCard(
                     data: d,
-                    onEdit: () {
-                      showEditBudgetDialog(
+
+                    // Modification sécurisée du budget.
+                    onEdit: () async {
+                      final saved = await showEditBudgetDialog(
                         context,
                         mois: d.mois,
                         current: d.budget?.montantLimite,
                       );
+
+                      // Actualiser uniquement après enregistrement.
+                      if (!mounted) return;
+
+                      if (saved) {
+                        await loadData();
+                      }
                     },
                   ),
+
                   BudgetAlertBanner(data: d),
+
                   WeekCard(data: d),
 
                   if (widget.onOpenSavings != null) ...[
@@ -106,6 +125,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ],
 
                   const SizedBox(height: 22),
+
                   buildRecent(d),
                 ],
               ),
@@ -116,14 +136,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ---------- Carte « Mon épargne » ----------
+  // ---------- Carte Mon épargne ----------
+
   Widget _buildSavingsCard() {
     return InkWell(
       onTap: widget.onOpenSavings,
       borderRadius: BorderRadius.circular(18),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
         decoration: BoxDecoration(
           gradient: AppColors.mainGradient,
           borderRadius: BorderRadius.circular(18),
@@ -137,20 +158,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         child: Row(
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: const Icon(
-                Icons.savings_rounded,
-                color: Colors.white,
-                size: 29,
-              ),
+            Image.asset(
+              'lib/assets/images/im_big.png',
+              width: 92,
+              height: 92,
+              fit: BoxFit.contain,
             ),
-            const SizedBox(width: 14),
+
+            const SizedBox(width: 10),
+
             const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,14 +179,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+
                   SizedBox(height: 5),
+
                   Text(
                     'Gérez vos objectifs et vos défis',
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
             ),
+
             const Icon(
               Icons.arrow_forward_ios_rounded,
               color: Colors.white,
@@ -183,66 +205,109 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ---------- En-tête : logo, cloche, bienvenue ----------
+
   Widget buildHeader(DashboardData d) {
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        MediaQuery.of(context).padding.top + 12,
-        20,
-        24,
-      ),
+      clipBehavior: Clip.antiAlias,
       decoration: const BoxDecoration(
         gradient: AppColors.mainGradient,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(28),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.account_balance_wallet,
-                color: Colors.white,
-                size: 30,
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'SmartExpense AI',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Notifications',
-                onPressed: () => showAlerts(d),
-                // Fond rouge (dépassé), orange (proche de la limite) ou rien.
-                style: IconButton.styleFrom(backgroundColor: couleurCloche(d)),
-                icon: Icon(
-                  d.alerte == null
-                      ? Icons.notifications_none
-                      : Icons.notifications_active,
-                  color: Colors.white,
-                  size: 28,
-                ),
-              ),
-            ],
+          // Vagues décoratives.
+          const Positioned.fill(
+            child: HeaderWaves(),
           ),
-          const SizedBox(height: 14),
-          const Text(
-            'Bonjour 👋',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
+
+          // Wallet à droite, sous la cloche.
+          Positioned(
+            right: 14,
+            bottom: 12,
+            child: Image.asset(
+              'lib/assets/images/im_wallet.png',
+              width: 96,
             ),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Gérez intelligemment vos finances !',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+
+          // Contenu de l'en-tête.
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              MediaQuery.of(context).padding.top + 12,
+              20,
+              55,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.account_balance_wallet,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+
+                    const SizedBox(width: 8),
+
+                    const Text(
+                      'SmartExpense AI',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+
+                    const Spacer(),
+
+                    IconButton(
+                      tooltip: 'Notifications',
+                      onPressed: () => showAlerts(d),
+
+                      style: IconButton.styleFrom(
+                        backgroundColor: couleurCloche(d),
+                      ),
+
+                      icon: Icon(
+                        d.alerte == null
+                            ? Icons.notifications_none
+                            : Icons.notifications_active,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+
+                const Text(
+                  'Bonjour 👋',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+
+                const SizedBox(height: 4),
+
+                const Padding(
+                  padding: EdgeInsets.only(right: 100),
+                  child: Text(
+                    'Gérez intelligemment vos finances !',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -250,31 +315,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ---------- Cloche ----------
-  /// Couleur de fond de la cloche : rouge si budget dépassé,
-  /// orange si on approche de la limite (80 %), sinon transparent.
+
+  /// Rouge si budget dépassé, orange si proche de la limite.
   Color couleurCloche(DashboardData d) {
     if (d.depasse) return AppColors.expense;
     if (d.proche) return AppColors.warning;
+
     return Colors.transparent;
   }
 
-  /// Ouvre une fenêtre AU MILIEU de l'écran avec le message de la cloche.
+  /// Ouvre la fenêtre des notifications.
   void showAlerts(DashboardData d) {
     final alerte = d.alerte;
-    final color = alerte == null ? AppColors.emerald : budgetStatusColor(d);
+
+    final color = alerte == null
+        ? AppColors.emerald
+        : budgetStatusColor(d);
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
         title: Row(
           children: [
             Icon(
-              alerte == null ? Icons.check_circle : Icons.error,
+              alerte == null
+                  ? Icons.check_circle
+                  : Icons.error,
               color: color,
             ),
+
             const SizedBox(width: 10),
+
             const Text(
               'Notifications',
               style: TextStyle(
@@ -285,16 +360,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
+
         content: Text(
           alerte ?? 'votre budget est sous contrôle.',
-          style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 15,
+          ),
         ),
+
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text(
               'Fermer',
-              style: TextStyle(color: AppColors.navy),
+              style: TextStyle(
+                color: AppColors.navy,
+              ),
             ),
           ),
         ],
@@ -303,6 +385,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ---------- Transactions récentes ----------
+
   Widget buildRecentTitle() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -315,6 +398,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             fontWeight: FontWeight.bold,
           ),
         ),
+
         if (widget.onSeeAllTransactions != null)
           GestureDetector(
             onTap: widget.onSeeAllTransactions,
@@ -330,15 +414,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// Grand cadre blanc : titre + « Voir plus » + les 3 transactions.
+  /// Cadre blanc : titre et transactions récentes.
   Widget buildRecent(DashboardData d) {
     return Container(
-      // bas = 8 car chaque ligne a déjà 8 de marge en dessous (8 + 8 = 16)
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: AppColors.border,
+        ),
         boxShadow: const [
           BoxShadow(
             color: Color(0x14061B49),
@@ -347,16 +433,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ],
       ),
+
       child: Column(
         children: [
           buildRecentTitle(),
+
           const SizedBox(height: 12),
+
           if (d.recentes.isEmpty)
             const Padding(
               padding: EdgeInsets.only(bottom: 8),
               child: Text(
                 'Aucune transaction',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                ),
               ),
             )
           else
@@ -366,24 +457,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// Une ligne : icône de catégorie, description, date • catégorie, montant.
+  /// Une ligne de transaction.
   Widget buildExpenseTile(Expense e) {
     final color = AppColors.fromHex(e.couleur);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
+
       decoration: BoxDecoration(
-        color: AppColors.background, // gris clair : visible dans le cadre blanc
+        color: AppColors.background,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: AppColors.border,
+        ),
       ),
+
       child: Row(
         children: [
           CircleAvatar(
             backgroundColor: color.withOpacity(0.15),
-            child: Icon(iconFromName(e.icone), color: color),
+            child: Icon(
+              iconFromName(e.icone),
+              color: color,
+            ),
           ),
+
           const SizedBox(width: 12),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,6 +498,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+
                 Text(
                   '${formatDate(e.dateDepense)} • ${e.nomCategorie ?? ''}',
                   style: const TextStyle(
@@ -407,6 +509,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           ),
+
           Text(
             '- ${formatMad(e.montant)}',
             style: const TextStyle(

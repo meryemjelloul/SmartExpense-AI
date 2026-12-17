@@ -7,6 +7,7 @@ import '../../models/category.dart';
 import '../../services/category_service.dart';
 import '../../services/classification_service.dart';
 import '../../services/expense_service.dart';
+import '../../services/preferences_service.dart';
 import '../../utils/category_icons.dart';
 import '../../utils/app_colors.dart';
 
@@ -24,6 +25,8 @@ class ExpenseFormScreen extends StatefulWidget {
 
 class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   final _formKey = GlobalKey<FormState>();
+
+  bool _isAutoClassifyEnabled = true;
 
   final _descriptionController = TextEditingController();
   final _amountController = TextEditingController();
@@ -91,6 +94,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
   Future<void> _loadCategories() async {
     try {
+      final autoClassifyEnabled =
+      await PreferencesService.isAutoClassifyEnabled();
+
       await _categoryService.initializeDefaultRules();
 
       final rows = await _categoryService.getCategories();
@@ -112,6 +118,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         _categories
           ..clear()
           ..addAll(categories);
+
+        _isAutoClassifyEnabled = autoClassifyEnabled;
 
         final selectedExists = _categories.any(
               (category) => category['id'] == _selectedCategoryId,
@@ -195,8 +203,22 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (_categoryModified) return;
     if (_categories.isEmpty) return;
 
-    final request = ++_classificationRequest;
+    // Vérifier si la classification automatique est activée.
+    if (!_isAutoClassifyEnabled) {
+      _classificationRequest++;
 
+      if (!mounted) return;
+
+      setState(() {
+        _isClassifying = false;
+        _suggestedKeyword = null;
+        _selectedCategoryId = _getDefaultCategoryId();
+      });
+
+      return;
+    }
+
+    final request = ++_classificationRequest;
     final description = _descriptionController.text.trim();
 
     if (description.isEmpty) {
@@ -403,6 +425,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           content: Text('Chargement des catégories en cours...'),
         ),
       );
+
       return;
     }
 
@@ -417,6 +440,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           backgroundColor: Colors.redAccent,
         ),
       );
+
       return;
     }
 
@@ -430,6 +454,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           content: Text('Veuillez choisir une catégorie valide'),
         ),
       );
+
       return;
     }
 
@@ -464,9 +489,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
       if (!mounted) return;
 
-// Retourner la dépense enregistrée à la page précédente.
+      // Retourner la dépense enregistrée à la page précédente.
       Navigator.pop<Expense>(context, expense);
-
     } catch (e) {
       if (!mounted) return;
 
@@ -1062,16 +1086,11 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 ? _selectedCategoryId
                 : null,
             isExpanded: true,
-
-            // Fond blanc du menu déroulant.
             dropdownColor: Colors.white,
-
-            // Texte de la catégorie sélectionnée en noir.
             style: const TextStyle(
               color: Colors.black,
               fontSize: 14,
             ),
-
             icon: const Icon(
               Icons.keyboard_arrow_down_rounded,
               color: AppColors.textSecondary,
