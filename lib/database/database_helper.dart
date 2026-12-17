@@ -16,11 +16,15 @@ class DatabaseHelper {
 
   Future<Database> get database async {
     if (_db != null) return _db!;
+
     _db = await _open();
     return _db!;
   }
 
-  // Initialisation de la base de données.
+  // ============================================================
+  // 1. INITIALISATION DE LA BASE DE DONNEES
+  // ============================================================
+
   Future<Database> _open() async {
     final path = join(
       await getDatabasesPath(),
@@ -29,28 +33,39 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 2,
+      version: 3,
 
-      // Activation des clés étrangères.
+      // Activation des cles etrangeres.
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
 
-      // Création lors d'une nouvelle installation.
+      // Creation pour une nouvelle installation.
       onCreate: _onCreate,
 
-      // Migration des bases existantes.
+      // Migration des anciennes versions.
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createSavingsTables(db);
+        }
+
+        if (oldVersion < 3) {
+          await _createPlannedExpensesTable(db);
         }
       },
     );
   }
 
-  // Création des tables principales.
+  // ============================================================
+  // 2. CREATION DES TABLES PRINCIPALES
+  // ============================================================
+
   Future<void> _onCreate(Database db, int version) async {
-    // 1. Catégories
+
+    // ----------------------------------------------------------
+    // TABLE 1 : CATEGORIES
+    // ----------------------------------------------------------
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS categories (
         id_categorie INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,16 +77,23 @@ class DatabaseHelper {
       )
     ''');
 
-    // 2. Budgets
+    // ----------------------------------------------------------
+    // TABLE 2 : BUDGETS
+    // ----------------------------------------------------------
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS budgets (
         id_budget INTEGER PRIMARY KEY AUTOINCREMENT,
         mois TEXT NOT NULL UNIQUE,
-        montant_limite REAL NOT NULL CHECK (montant_limite > 0)
+        montant_limite REAL NOT NULL
+          CHECK (montant_limite > 0)
       )
     ''');
 
-    // 3. Dépenses
+    // ----------------------------------------------------------
+    // TABLE 3 : DEPENSES
+    // ----------------------------------------------------------
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS depenses (
         id_depense INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,116 +104,218 @@ class DatabaseHelper {
         id_categorie INTEGER NOT NULL,
         categorie_modifiee INTEGER NOT NULL DEFAULT 0
           CHECK (categorie_modifiee IN (0, 1)),
+
         FOREIGN KEY (id_categorie)
           REFERENCES categories(id_categorie)
           ON UPDATE CASCADE ON DELETE RESTRICT
       )
     ''');
 
-    // 4. Règles de catégorisation
+    // ----------------------------------------------------------
+    // TABLE 4 : REGLES DE CATEGORISATION
+    // ----------------------------------------------------------
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS regles_categorisation (
         id_regle INTEGER PRIMARY KEY AUTOINCREMENT,
         mot_cle TEXT NOT NULL COLLATE NOCASE UNIQUE,
         id_categorie INTEGER NOT NULL,
+
         FOREIGN KEY (id_categorie)
           REFERENCES categories(id_categorie)
           ON UPDATE CASCADE ON DELETE RESTRICT
       )
     ''');
 
-    // Catégories initiales.
+    // ----------------------------------------------------------
+    // INSERTION DES CATEGORIES INITIALES
+    // ----------------------------------------------------------
+
     await db.execute('''
       INSERT OR IGNORE INTO categories
         (nom_categorie, icone, couleur, active)
       VALUES
-        ('Transport','directions_bus','#2878F0',1),
-        ('Alimentation','restaurant','#F5A623',1),
-        ('Etudes','school','#08B9D5',1),
-        ('Logement','home','#00CFA5',1),
-        ('Sante','medical_services','#F45B69',1),
-        ('Loisirs','sports_esports','#8B5CF6',1),
-        ('Autres','category','#718096',1)
+        ('Transport', 'directions_bus', '#2878F0', 1),
+        ('Alimentation', 'restaurant', '#F5A623', 1),
+        ('Etudes', 'school', '#08B9D5', 1),
+        ('Logement', 'home', '#00CFA5', 1),
+        ('Sante', 'medical_services', '#F45B69', 1),
+        ('Loisirs', 'sports_esports', '#8B5CF6', 1),
+        ('Autres', 'category', '#718096', 1)
     ''');
 
-    // Budgets initiaux.
+    // ----------------------------------------------------------
+    // INSERTION DES BUDGETS INITIAUX
+    // ----------------------------------------------------------
+
     await db.execute('''
       INSERT OR IGNORE INTO budgets
         (mois, montant_limite)
       VALUES
-        ('2026-12',1500),
-        ('2027-01',1800),
-        ('2027-02',1600)
+        ('2026-12', 1500),
+        ('2027-01', 1800),
+        ('2027-02', 1600)
     ''');
 
-    // Règles initiales.
+    // ----------------------------------------------------------
+    // INSERTION DES REGLES INITIALES
+    // ----------------------------------------------------------
+
     await db.execute('''
       INSERT OR IGNORE INTO regles_categorisation
         (mot_cle, id_categorie)
       VALUES
-        ('taxi',(SELECT id_categorie FROM categories
-          WHERE nom_categorie='Transport')),
-        ('bus',(SELECT id_categorie FROM categories
-          WHERE nom_categorie='Transport')),
-        ('train',(SELECT id_categorie FROM categories
-          WHERE nom_categorie='Transport')),
-        ('restaurant',(SELECT id_categorie FROM categories
-          WHERE nom_categorie='Alimentation')),
-        ('cafe',(SELECT id_categorie FROM categories
-          WHERE nom_categorie='Alimentation')),
-        ('livre',(SELECT id_categorie FROM categories
-          WHERE nom_categorie='Etudes')),
-        ('cinema',(SELECT id_categorie FROM categories
-          WHERE nom_categorie='Loisirs'))
+        ('taxi', (
+          SELECT id_categorie FROM categories
+          WHERE nom_categorie = 'Transport'
+        )),
+        ('bus', (
+          SELECT id_categorie FROM categories
+          WHERE nom_categorie = 'Transport'
+        )),
+        ('train', (
+          SELECT id_categorie FROM categories
+          WHERE nom_categorie = 'Transport'
+        )),
+        ('restaurant', (
+          SELECT id_categorie FROM categories
+          WHERE nom_categorie = 'Alimentation'
+        )),
+        ('cafe', (
+          SELECT id_categorie FROM categories
+          WHERE nom_categorie = 'Alimentation'
+        )),
+        ('livre', (
+          SELECT id_categorie FROM categories
+          WHERE nom_categorie = 'Etudes'
+        )),
+        ('cinema', (
+          SELECT id_categorie FROM categories
+          WHERE nom_categorie = 'Loisirs'
+        ))
     ''');
 
-    // Dépenses initiales.
+    // ----------------------------------------------------------
+    // INSERTION DES DEPENSES INITIALES
+    // ----------------------------------------------------------
+
     await db.execute('''
       INSERT INTO depenses
         (description, montant, date_depense, id_categorie)
       VALUES
-        ('Taxi vers ENIAD',25,'2026-12-09',
+        (
+          'Taxi vers ENIAD',
+          25,
+          '2026-12-09',
           (SELECT id_categorie FROM categories
-            WHERE nom_categorie='Transport')),
-        ('Restaurant',40,'2026-12-08',
+           WHERE nom_categorie = 'Transport')
+        ),
+        (
+          'Restaurant',
+          40,
+          '2026-12-08',
           (SELECT id_categorie FROM categories
-            WHERE nom_categorie='Alimentation')),
-        ('Livre Python',80,'2026-12-07',
+           WHERE nom_categorie = 'Alimentation')
+        ),
+        (
+          'Livre Python',
+          80,
+          '2026-12-07',
           (SELECT id_categorie FROM categories
-            WHERE nom_categorie='Etudes')),
-        ('Abonnement transport',100,'2026-12-06',
+           WHERE nom_categorie = 'Etudes')
+        ),
+        (
+          'Abonnement transport',
+          100,
+          '2026-12-06',
           (SELECT id_categorie FROM categories
-            WHERE nom_categorie='Transport')),
-        ('Cinéma',60,'2026-12-05',
+           WHERE nom_categorie = 'Transport')
+        ),
+        (
+          'Cinema',
+          60,
+          '2026-12-05',
           (SELECT id_categorie FROM categories
-            WHERE nom_categorie='Loisirs'))
+           WHERE nom_categorie = 'Loisirs')
+        )
     ''');
 
-    // Tables Épargne pour une nouvelle installation.
+    // ----------------------------------------------------------
+    // TABLE 5 : DEPENSES PLANIFIEES
+    // ----------------------------------------------------------
+
+    await _createPlannedExpensesTable(db);
+
+    // ----------------------------------------------------------
+    // TABLES 6 : EPARGNE
+    // ----------------------------------------------------------
+
     await _createSavingsTables(db);
   }
 
-  // Création des quatre tables de la fonctionnalité Épargne.
+  // ============================================================
+  // 3. TABLE DES DEPENSES PLANIFIEES
+  // ============================================================
+
+  Future<void> _createPlannedExpensesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS depenses_planifiees (
+        id_planification INTEGER PRIMARY KEY AUTOINCREMENT,
+
+        description TEXT NOT NULL,
+
+        montant REAL NOT NULL
+          CHECK (montant > 0),
+
+        date_prevue TEXT NOT NULL,
+
+        date_notification TEXT,
+
+        statut TEXT NOT NULL DEFAULT 'a_payer'
+          CHECK (statut IN ('a_payer', 'payee')),
+
+        id_categorie INTEGER NOT NULL,
+
+        FOREIGN KEY (id_categorie)
+          REFERENCES categories(id_categorie)
+          ON UPDATE CASCADE ON DELETE RESTRICT
+      )
+    ''');
+  }
+
+  // ============================================================
+  // 4. TABLES DE LA FONCTIONNALITE EPARGNE
+  // ============================================================
+
   Future<void> _createSavingsTables(Database db) async {
-    // 1. Objectifs d'épargne.
+
+    // ----------------------------------------------------------
+    // TABLE 1 : OBJECTIFS D'EPARGNE
+    // ----------------------------------------------------------
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS objectifs_epargne (
         id_objectif INTEGER PRIMARY KEY AUTOINCREMENT,
         nom TEXT NOT NULL,
         description TEXT,
-        montant_cible REAL NOT NULL CHECK(montant_cible > 0),
+        montant_cible REAL NOT NULL
+          CHECK (montant_cible > 0),
         date_limite TEXT,
         date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         actif INTEGER NOT NULL DEFAULT 1
       )
     ''');
 
-    // 2. Contributions aux objectifs.
+    // ----------------------------------------------------------
+    // TABLE 2 : CONTRIBUTIONS D'EPARGNE
+    // ----------------------------------------------------------
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS contributions_epargne (
         id_contribution INTEGER PRIMARY KEY AUTOINCREMENT,
         id_objectif INTEGER NOT NULL,
-        montant REAL NOT NULL CHECK(montant > 0),
+        montant REAL NOT NULL
+          CHECK (montant > 0),
         date_contribution TEXT NOT NULL,
         note TEXT,
 
@@ -201,16 +325,21 @@ class DatabaseHelper {
       )
     ''');
 
-    // 3. Défis d'épargne.
+    // ----------------------------------------------------------
+    // TABLE 3 : DEFIS D'EPARGNE
+    // ----------------------------------------------------------
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS defis_epargne (
         id_defi INTEGER PRIMARY KEY AUTOINCREMENT,
         titre TEXT NOT NULL UNIQUE,
         description TEXT NOT NULL,
         type_defi TEXT NOT NULL
-          CHECK(type_defi IN ('epargne', 'limite_depenses')),
-        valeur_cible REAL NOT NULL CHECK(valeur_cible > 0),
-        duree_jours INTEGER NOT NULL CHECK(duree_jours > 0),
+          CHECK (type_defi IN ('epargne', 'limite_depenses')),
+        valeur_cible REAL NOT NULL
+          CHECK (valeur_cible > 0),
+        duree_jours INTEGER NOT NULL
+          CHECK (duree_jours > 0),
         id_categorie INTEGER,
         actif INTEGER NOT NULL DEFAULT 1,
 
@@ -220,7 +349,10 @@ class DatabaseHelper {
       )
     ''');
 
-    // 4. Participations aux défis.
+    // ----------------------------------------------------------
+    // TABLE 4 : PARTICIPATIONS AUX DEFIS
+    // ----------------------------------------------------------
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS participations_defis (
         id_participation INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -228,7 +360,7 @@ class DatabaseHelper {
         date_debut TEXT NOT NULL,
         date_fin TEXT NOT NULL,
         statut TEXT NOT NULL DEFAULT 'en_cours'
-          CHECK(statut IN ('en_cours', 'termine', 'abandonne')),
+          CHECK (statut IN ('en_cours', 'termine', 'abandonne')),
 
         FOREIGN KEY (id_defi)
           REFERENCES defis_epargne(id_defi)
@@ -236,17 +368,21 @@ class DatabaseHelper {
       )
     ''');
 
-    // Ajouter les défis initiaux sans créer de doublons.
+    // Insertion des defis initiaux.
     await _insertInitialChallenges(db);
   }
 
-  // Insertion des défis proposés par défaut.
+  // ============================================================
+  // 5. INSERTION DES DEFIS INITIAUX
+  // ============================================================
+
   Future<void> _insertInitialChallenges(Database db) async {
+
     await db.insert(
       'defis_epargne',
       {
-        'titre': 'Mon premier défi épargne',
-        'description': 'Économiser 100 MAD pendant 30 jours.',
+        'titre': 'Mon premier defi epargne',
+        'description': 'Economiser 100 MAD pendant 30 jours.',
         'type_defi': 'epargne',
         'valeur_cible': 100,
         'duree_jours': 30,
@@ -257,8 +393,8 @@ class DatabaseHelper {
     await db.insert(
       'defis_epargne',
       {
-        'titre': 'Épargne régulière',
-        'description': 'Économiser 300 MAD pendant 30 jours.',
+        'titre': 'Epargne reguliere',
+        'description': 'Economiser 300 MAD pendant 30 jours.',
         'type_defi': 'epargne',
         'valeur_cible': 300,
         'duree_jours': 30,
@@ -271,7 +407,7 @@ class DatabaseHelper {
       {
         'titre': 'Objectif 500 MAD',
         'description':
-        'Réussir à économiser 500 MAD pendant 60 jours.',
+        'Reussir a economiser 500 MAD pendant 60 jours.',
         'type_defi': 'epargne',
         'valeur_cible': 500,
         'duree_jours': 60,
