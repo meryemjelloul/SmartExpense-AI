@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/expense.dart';
 import '../services/expense_service.dart';
 import '../utils/app_colors.dart';
@@ -63,10 +64,7 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: currentIndex,
-        children: _screens,
-      ),
+      body: IndexedStack(index: currentIndex, children: _screens),
       bottomNavigationBar: AppBottomBar(
         currentIndex: currentIndex,
         onTap: (index) => setState(() => currentIndex = index),

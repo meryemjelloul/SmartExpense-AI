@@ -2,13 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'screens/main_screen.dart';
-import 'services/category_service.dart';
 import 'utils/app_colors.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  await CategoryService().initializeDefaultRules();
 
   await SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.manual,

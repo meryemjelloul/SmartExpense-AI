@@ -144,7 +144,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.bar_chart_rounded, color: Colors.white, size: 28),
+              const Icon(
+                Icons.bar_chart_rounded,
+                color: Colors.white,
+                size: 28,
+              ),
               const SizedBox(width: 10),
               const Expanded(
                 child: Text(
@@ -157,7 +161,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(14),
@@ -399,8 +406,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       ),
       child: const Column(
         children: [
-          Icon(Icons.pie_chart_outline_rounded,
-              color: AppColors.cyan, size: 44),
+          Icon(
+            Icons.pie_chart_outline_rounded,
+            color: AppColors.cyan,
+            size: 44,
+          ),
           SizedBox(height: 10),
           Text(
             'Aucune dépense sur cette période',
@@ -666,10 +676,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) => const FlLine(
-                    color: AppColors.border,
-                    strokeWidth: 1,
-                  ),
+                  getDrawingHorizontalLine: (_) =>
+                      const FlLine(color: AppColors.border, strokeWidth: 1),
                 ),
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
@@ -787,10 +795,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) => const FlLine(
-                    color: AppColors.border,
-                    strokeWidth: 1,
-                  ),
+                  getDrawingHorizontalLine: (_) =>
+                      const FlLine(color: AppColors.border, strokeWidth: 1),
                 ),
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -29,8 +28,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   static const Color textSecondary = Color(0xFF8491A5);
   static const Color expenseRed = Color(0xFFE66B7A);
 
-  final TextEditingController _searchController =
-  TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
 
   final ExpenseService _expenseService = ExpenseService();
   final CategoryService _categoryService = CategoryService();
@@ -88,10 +86,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   // CALCUL DU TOTAL
   double get _total {
-    return _expenses.fold(
-      0.0,
-          (sum, expense) => sum + expense.montant,
-    );
+    return _expenses.fold(0.0, (sum, expense) => sum + expense.montant);
   }
 
   String _categoryName(Expense expense) {
@@ -104,8 +99,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final months = <String>{
       for (final e in _expenses)
         if (e.dateDepense.length >= 7) e.dateDepense.substring(0, 7),
-    }.toList()
-      ..sort((a, b) => b.compareTo(a));
+    }.toList()..sort((a, b) => b.compareTo(a));
     return months;
   }
 
@@ -129,9 +123,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           category.toLowerCase().contains(query);
     }).toList();
 
-    result.sort(
-      (a, b) => b.dateDepense.compareTo(a.dateDepense),
-    );
+    result.sort((a, b) => b.dateDepense.compareTo(a.dateDepense));
 
     return result;
   }
@@ -161,9 +153,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<void> _addExpense() async {
     final result = await Navigator.push<Expense>(
       context,
-      MaterialPageRoute(
-        builder: (_) => const ExpenseFormScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const ExpenseFormScreen()),
     );
 
     if (result != null && mounted) {
@@ -187,9 +177,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<void> _editExpense(Expense expense) async {
     final result = await Navigator.push<Expense>(
       context,
-      MaterialPageRoute(
-        builder: (_) => ExpenseFormScreen(expense: expense),
-      ),
+      MaterialPageRoute(builder: (_) => ExpenseFormScreen(expense: expense)),
     );
 
     if (result != null && mounted) {
@@ -250,9 +238,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       },
     );
 
-    if (confirm == true &&
-        expense.idDepense != null &&
-        mounted) {
+    if (confirm == true && expense.idDepense != null && mounted) {
       try {
         await _expenseService.deleteExpense(expense.idDepense!);
         await _loadExpenses();
@@ -291,17 +277,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       width: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            navy,
-            blue,
-            emerald,
-          ],
+          colors: [navy, blue, emerald],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.vertical(
-          bottom: Radius.circular(28),
-        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
       ),
       child: Stack(
         children: [
@@ -461,9 +441,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFE8EDF4),
-        ),
+        border: Border.all(color: const Color(0xFFE8EDF4)),
         boxShadow: [
           BoxShadow(
             color: navy.withValues(alpha: 0.035),
@@ -479,31 +457,19 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         },
         decoration: InputDecoration(
           hintText: 'Rechercher une dépense...',
-          hintStyle: const TextStyle(
-            color: textSecondary,
-            fontSize: 14,
-          ),
-          prefixIcon: const Icon(
-            Icons.search_rounded,
-            color: cyan,
-            size: 25,
-          ),
+          hintStyle: const TextStyle(color: textSecondary, fontSize: 14),
+          prefixIcon: const Icon(Icons.search_rounded, color: cyan, size: 25),
           suffixIcon: _searchController.text.isNotEmpty
               ? IconButton(
-            onPressed: () {
-              _searchController.clear();
-              setState(() {});
-            },
-            icon: const Icon(
-              Icons.close_rounded,
-              color: textSecondary,
-            ),
-          )
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.close_rounded, color: textSecondary),
+                )
               : null,
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            vertical: 18,
-          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 18),
         ),
       ),
     );
@@ -522,9 +488,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(21),
-        border: Border.all(
-          color: const Color(0xFFE9EEF5),
-        ),
+        border: Border.all(color: const Color(0xFFE9EEF5)),
         boxShadow: [
           BoxShadow(
             color: navy.withValues(alpha: 0.045),
@@ -542,11 +506,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               color: color.withValues(alpha: 0.11),
               borderRadius: BorderRadius.circular(17),
             ),
-            child: Icon(
-              iconFromName(iconName),
-              color: color,
-              size: 27,
-            ),
+            child: Icon(iconFromName(iconName), color: color, size: 27),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -566,10 +526,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 const SizedBox(height: 6),
                 Text(
                   '$categoryName • ${_formatDate(expense.dateDepense)}',
-                  style: const TextStyle(
-                    color: textSecondary,
-                    fontSize: 11,
-                  ),
+                  style: const TextStyle(color: textSecondary, fontSize: 11),
                 ),
                 const SizedBox(height: 7),
                 Text(
@@ -585,10 +542,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           ),
           PopupMenuButton<String>(
             tooltip: 'Options',
-            icon: const Icon(
-              Icons.more_vert_rounded,
-              color: textSecondary,
-            ),
+            icon: const Icon(Icons.more_vert_rounded, color: textSecondary),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
@@ -604,10 +558,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 value: 'edit',
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.edit_outlined,
-                      color: blue,
-                    ),
+                    Icon(Icons.edit_outlined, color: blue),
                     SizedBox(width: 10),
                     Text('Modifier'),
                   ],
@@ -617,10 +568,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 value: 'delete',
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.delete_outline,
-                      color: expenseRed,
-                    ),
+                    Icon(Icons.delete_outline, color: expenseRed),
                     SizedBox(width: 10),
                     Text('Supprimer'),
                   ],
@@ -663,10 +611,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           const SizedBox(height: 7),
           const Text(
             'Ajoutez votre première dépense.',
-            style: TextStyle(
-              color: textSecondary,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: textSecondary, fontSize: 13),
           ),
         ],
       ),
@@ -724,8 +669,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 side: const BorderSide(color: Color(0xFFE8EDF4)),
                 onSelected: (_) {
                   setState(() {
-                    _selectedCategoryFilterId =
-                        selected ? null : category.idCategorie;
+                    _selectedCategoryFilterId = selected
+                        ? null
+                        : category.idCategorie;
                   });
                 },
               ),
@@ -766,12 +712,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               _buildHeader(),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    18,
-                    21,
-                    18,
-                    0,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 21, 18, 0),
                   child: Column(
                     children: [
                       _buildSearch(),
@@ -845,7 +786,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                   ],
                                   onChanged: (value) {
                                     setState(
-                                        () => _selectedMonthFilter = value);
+                                      () => _selectedMonthFilter = value,
+                                    );
                                   },
                                 ),
                               ),
@@ -856,29 +798,25 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       Expanded(
                         child: _isLoading
                             ? const Center(
-                          child: CircularProgressIndicator(
-                            color: emerald,
-                          ),
-                        )
+                                child: CircularProgressIndicator(
+                                  color: emerald,
+                                ),
+                              )
                             : filtered.isEmpty
                             ? _buildEmptyState()
                             : RefreshIndicator(
-                          color: emerald,
-                          onRefresh: _loadExpenses,
-                          child: ListView.builder(
-                            physics:
-                            const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.only(
-                              bottom: 105,
-                            ),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              return _buildExpenseCard(
-                                filtered[index],
-                              );
-                            },
-                          ),
-                        ),
+                                color: emerald,
+                                onRefresh: _loadExpenses,
+                                child: ListView.builder(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.only(bottom: 105),
+                                  itemCount: filtered.length,
+                                  itemBuilder: (context, index) {
+                                    return _buildExpenseCard(filtered[index]);
+                                  },
+                                ),
+                              ),
                       ),
                     ],
                   ),
@@ -892,16 +830,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           backgroundColor: emerald,
           foregroundColor: navy,
           elevation: 7,
-          icon: const Icon(
-            Icons.add_rounded,
-            size: 25,
-          ),
+          icon: const Icon(Icons.add_rounded, size: 25),
           label: const Text(
             'Ajouter',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-            ),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
           ),
         ),
       ),

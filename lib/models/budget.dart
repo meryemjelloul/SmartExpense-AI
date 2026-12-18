@@ -4,7 +4,11 @@ class Budget {
   final String mois;
   final double montantLimite;
 
-  const Budget({this.idBudget, required this.mois, required this.montantLimite});
+  const Budget({
+    this.idBudget,
+    required this.mois,
+    required this.montantLimite,
+  });
 
   factory Budget.fromMap(Map<String, Object?> m) => Budget(
     idBudget: m['id_budget'] as int?,

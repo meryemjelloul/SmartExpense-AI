@@ -111,7 +111,11 @@ class BudgetService {
 
   static Future<Budget?> getBudget(String mois) async {
     final db = await DatabaseHelper.instance.database;
-    final rows = await db.query('budgets', where: 'mois = ?', whereArgs: [mois]);
+    final rows = await db.query(
+      'budgets',
+      where: 'mois = ?',
+      whereArgs: [mois],
+    );
     return rows.isEmpty ? null : Budget.fromMap(rows.first);
   }
 
@@ -123,7 +127,11 @@ class BudgetService {
 
   static Future<int> deleteBudget(String mois) async {
     final db = await DatabaseHelper.instance.database;
-    final count = await db.delete('budgets', where: 'mois = ?', whereArgs: [mois]);
+    final count = await db.delete(
+      'budgets',
+      where: 'mois = ?',
+      whereArgs: [mois],
+    );
     if (count > 0) {
       DatabaseHelper.notifyChange();
     }
@@ -154,7 +162,7 @@ class BudgetService {
     final b = _bounds(mois);
     final rows = await db.rawQuery(
       'SELECT COALESCE(SUM(montant), 0) AS total FROM depenses '
-          'WHERE date_depense >= ? AND date_depense < ?',
+      'WHERE date_depense >= ? AND date_depense < ?',
       b,
     );
     return (rows.first['total'] as num).toDouble();
@@ -172,31 +180,40 @@ class BudgetService {
   /// semainesEnArriere : 0 = cette semaine, 1 = la semaine dernière.
   static Future<double> getTotalSemaine({int semainesEnArriere = 0}) async {
     final base = debutSemaine();
-    final lundi = DateTime(base.year, base.month, base.day - 7 * semainesEnArriere);
+    final lundi = DateTime(
+      base.year,
+      base.month,
+      base.day - 7 * semainesEnArriere,
+    );
     final lundiSuivant = DateTime(lundi.year, lundi.month, lundi.day + 7);
 
     final db = await DatabaseHelper.instance.database;
     final rows = await db.rawQuery(
       'SELECT COALESCE(SUM(montant), 0) AS total FROM depenses '
-          'WHERE date_depense >= ? AND date_depense < ?',
+      'WHERE date_depense >= ? AND date_depense < ?',
       [_fmt(lundi), _fmt(lundiSuivant)],
     );
     return (rows.first['total'] as num).toDouble();
   }
 
   /// Lit `depenses` + `categories` (catégories gérées par un autre membre).
-  static Future<List<CategoryTotal>> getTopCategories(String mois,
-      {int limit = 4}) async {
+  static Future<List<CategoryTotal>> getTopCategories(
+    String mois, {
+    int limit = 4,
+  }) async {
     final db = await DatabaseHelper.instance.database;
     final b = _bounds(mois);
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       SELECT c.nom_categorie, c.icone, c.couleur, SUM(d.montant) AS total
       FROM depenses d
       JOIN categories c ON c.id_categorie = d.id_categorie
       WHERE d.date_depense >= ? AND d.date_depense < ?
       GROUP BY c.id_categorie, c.nom_categorie
       ORDER BY total DESC
-      LIMIT ?''', [...b, limit]);
+      LIMIT ?''',
+      [...b, limit],
+    );
     return rows.map(CategoryTotal.fromMap).toList();
   }
 

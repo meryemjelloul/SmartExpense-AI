@@ -1,5 +1,5 @@
-
 import 'package:flutter/material.dart';
+
 import 'expenses/expenses_screen.dart' as detailed;
 
 class ExpensesScreen extends StatelessWidget {

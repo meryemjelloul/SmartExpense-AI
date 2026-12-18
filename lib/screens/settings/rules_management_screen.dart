@@ -63,8 +63,8 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
     final keywordController = TextEditingController(
       text: existing?.rule.motCle ?? '',
     );
-    int selectedCategoryId = existing?.rule.idCategorie ??
-        _activeCategories.first.idCategorie!;
+    int selectedCategoryId =
+        existing?.rule.idCategorie ?? _activeCategories.first.idCategorie!;
     if (!_activeCategories.any((c) => c.idCategorie == selectedCategoryId)) {
       selectedCategoryId = _activeCategories.first.idCategorie!;
     }
@@ -86,6 +86,9 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
               fontSize: 18,
             ),
           ),
+
+        
+
           content: Form(
             key: formKey,
             child: Column(
@@ -212,7 +215,7 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
   }
 
   Future<void> _restoreDefaults() async {
-    await _categoryService.initializeDefaultRules();
+    await _categoryService.restoreDefaultRules();
     if (!mounted) return;
     await _loadData();
     if (!mounted) return;
@@ -251,7 +254,10 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: 'Rechercher un mot-clé ou une catégorie...',
-                prefixIcon: const Icon(Icons.search_rounded, color: AppColors.cyan),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.cyan,
+                ),
                 filled: true,
                 fillColor: AppColors.white,
                 border: OutlineInputBorder(
@@ -271,86 +277,99 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
                     child: CircularProgressIndicator(color: AppColors.emerald),
                   )
                 : filtered.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Aucune règle trouvée',
-                          style: TextStyle(color: AppColors.textSecondary),
+                ? const Center(
+                    child: Text(
+                      'Aucune règle trouvée',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = filtered[index];
+                      final color = AppColors.fromHex(item.couleur);
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
                         ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final item = filtered[index];
-                          final color = AppColors.fromHex(item.couleur);
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 18,
+                              backgroundColor: color.withValues(alpha: 0.14),
+                              child: Icon(
+                                iconFromName(item.icone),
+                                color: color,
+                                size: 18,
+                              ),
                             ),
-                            decoration: BoxDecoration(
-                              color: AppColors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: AppColors.border),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.rule.motCle,
+                                    style: const TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  Text(
+                                    item.nomCategorie,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    switch (item.rule.origine) {
+                                      'defaut' => 'Règle par défaut',
+                                      'utilisateur' => 'Règle personnalisée',
+                                      'apprentissage' => 'Apprise après correction',
+                                      _ => 'Autre origine',
+                                    },
+                                    style: const TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+
+                                ],
+                              ),
                             ),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: color.withValues(alpha: 0.14),
-                                  child: Icon(
-                                    iconFromName(item.icone),
-                                    color: color,
-                                    size: 18,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.rule.motCle,
-                                        style: const TextStyle(
-                                          color: AppColors.textPrimary,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                      Text(
-                                        item.nomCategorie,
-                                        style: TextStyle(
-                                          color: color,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Modifier',
-                                  onPressed: () =>
-                                      _openRuleDialog(existing: item),
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    color: AppColors.electricBlue,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Supprimer',
-                                  onPressed: () => _deleteRule(item),
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: AppColors.expense,
-                                  ),
-                                ),
-                              ],
+                            IconButton(
+                              tooltip: 'Modifier',
+                              onPressed: () => _openRuleDialog(existing: item),
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                color: AppColors.electricBlue,
+                              ),
                             ),
-                          );
-                        },
-                      ),
+                            IconButton(
+                              tooltip: 'Supprimer',
+                              onPressed: () => _deleteRule(item),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: AppColors.expense,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

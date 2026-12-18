@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../data/category_rules.dart';
+
 /// Base SQLite commune de SmartExpense AI.
 class DatabaseHelper {
   DatabaseHelper._();
@@ -15,6 +17,30 @@ class DatabaseHelper {
   Database? _db;
   Future<Database>? _opening;
   String? _overridePath;
+
+  Future<void> _insertDefaultRules(Database db) async {
+    final batch = db.batch();
+
+    for (final rule in initialCategoryRules) {
+      batch.rawInsert(
+        '''
+      INSERT OR IGNORE INTO regles_categorisation
+        (mot_cle, id_categorie, origine)
+      SELECT ?, id_categorie, 'defaut'
+      FROM categories
+      WHERE nom_categorie = ?
+        AND NOT EXISTS (
+          SELECT 1
+          FROM regles_supprimees
+          WHERE mot_cle = ?
+        )
+      ''',
+        [rule['mot_cle'], rule['categorie'], rule['mot_cle']],
+      );
+    }
+
+    await batch.commit(noResult: true);
+  }
 
   /// Permet d'isoler la base de données dans les tests unitaires/widgets.
   @visibleForTesting
@@ -51,32 +77,100 @@ class DatabaseHelper {
   Future<Database> _open() async {
     final path =
         _overridePath ?? join(await getDatabasesPath(), 'smart_expense.db');
+
     return openDatabase(
       path,
-      version: 2,
+      version: 5,
       onUpgrade: (db, oldVersion, newVersion) async {
+        // Migration version 1 -> 2
         if (oldVersion < 2) {
           await db.execute('''
-            UPDATE categories
-            SET nom_categorie = 'Études'
-            WHERE nom_categorie = 'Etudes'
-          ''');
-          await db.execute('''
-            UPDATE categories
-            SET nom_categorie = 'Santé'
-            WHERE nom_categorie = 'Sante'
-          ''');
+          UPDATE categories
+          SET nom_categorie = 'Études'
+          WHERE nom_categorie = 'Etudes'
+        ''');
 
           await db.execute('''
-            INSERT OR IGNORE INTO regles_categorisation (mot_cle, id_categorie)
-            SELECT 'pharmacie', id_categorie FROM categories WHERE nom_categorie = 'Santé'
-            UNION ALL
-            SELECT 'medicament', id_categorie FROM categories WHERE nom_categorie = 'Santé'
-          ''');
+          UPDATE categories
+          SET nom_categorie = 'Santé'
+          WHERE nom_categorie = 'Sante'
+        ''');
+
+          await db.execute('''
+          INSERT OR IGNORE INTO regles_categorisation
+            (mot_cle, id_categorie)
+          SELECT 'pharmacie', id_categorie
+          FROM categories WHERE nom_categorie = 'Santé'
+          UNION ALL
+          SELECT 'medicament', id_categorie
+          FROM categories WHERE nom_categorie = 'Santé'
+        ''');
+
+          await db.execute('''
+          CREATE TABLE IF NOT EXISTS classification_examples (
+            id_example INTEGER PRIMARY KEY AUTOINCREMENT,
+            description TEXT NOT NULL,
+            normalized_text TEXT NOT NULL,
+            id_categorie INTEGER NOT NULL,
+            source TEXT NOT NULL DEFAULT 'user_correction',
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (id_categorie)
+              REFERENCES categories(id_categorie)
+              ON UPDATE CASCADE ON DELETE RESTRICT
+          )
+        ''');
+        }
+
+        // Migration version 3 -> 4 :
+        // Ajouter les catégories manquantes sans toucher aux anciennes.
+        if (oldVersion < 4) {
+          await db.execute('''
+          INSERT OR IGNORE INTO categories
+            (nom_categorie, icone, couleur, active)
+          VALUES
+            ('Shopping','shopping_bag','#EC4899',1),
+            ('Factures et services','receipt_long','#0EA5E9',1),
+            ('Abonnements','subscriptions','#8B5CF6',1),
+            ('Soins personnels','spa','#F97316',1),
+            ('Famille','family_restroom','#14B8A6',1)
+        ''');
+
+          await db.execute('''
+          CREATE TABLE IF NOT EXISTS classification_examples (
+            id_example INTEGER PRIMARY KEY AUTOINCREMENT,
+            description TEXT NOT NULL,
+            normalized_text TEXT NOT NULL,
+            id_categorie INTEGER NOT NULL,
+            source TEXT NOT NULL DEFAULT 'user_correction',
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (id_categorie)
+              REFERENCES categories(id_categorie)
+              ON UPDATE CASCADE ON DELETE RESTRICT
+          )
+        ''');
+        }
+
+        // Migration version 4 -> 5.
+        if (oldVersion < 5) {
+          await db.execute('''
+          ALTER TABLE regles_categorisation
+          ADD COLUMN origine TEXT NOT NULL DEFAULT 'defaut'
+        ''');
+
+          await db.execute('''
+          CREATE TABLE IF NOT EXISTS regles_supprimees (
+            id_suppression INTEGER PRIMARY KEY AUTOINCREMENT,
+            mot_cle TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            date_suppression TEXT NOT NULL
+          )
+        ''');
+
+          await _insertDefaultRules(db);
         }
       },
-      // Obligatoire à chaque ouverture, sinon les clés étrangères sont ignorées.
-      onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: _onCreate,
     );
   }
@@ -116,9 +210,19 @@ class DatabaseHelper {
         id_regle INTEGER PRIMARY KEY AUTOINCREMENT,
         mot_cle TEXT NOT NULL COLLATE NOCASE UNIQUE,
         id_categorie INTEGER NOT NULL,
+        origine TEXT NOT NULL DEFAULT 'defaut',
         FOREIGN KEY (id_categorie) REFERENCES categories(id_categorie)
           ON UPDATE CASCADE ON DELETE RESTRICT
-      )''');
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS regles_supprimees (
+        id_suppression INTEGER PRIMARY KEY AUTOINCREMENT,
+        mot_cle TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        date_suppression TEXT NOT NULL
+      )
+    ''');
 
     await db.execute('''
       INSERT OR IGNORE INTO categories (nom_categorie, icone, couleur, active) VALUES
@@ -128,13 +232,20 @@ class DatabaseHelper {
       ('Logement','home','#00CFA5',1),
       ('Santé','medical_services','#F45B69',1),
       ('Loisirs','sports_esports','#8B5CF6',1),
+      ('Loisirs','sports_esports','#8B5CF6',1),
+      ('Shopping','shopping_bag','#EC4899',1),
+      ('Factures et services','receipt_long','#0EA5E9',1),
+      ('Abonnements','subscriptions','#8B5CF6',1),
+      ('Soins personnels','spa','#F97316',1),
+      ('Famille','family_restroom','#14B8A6',1),
       ('Autres','category','#718096',1)''');
 
     await db.execute('''
       INSERT OR IGNORE INTO budgets (mois, montant_limite) VALUES
       ('2026-12',1500),('2027-01',1800),('2027-02',1600)''');
 
-    await db.execute('''
+    await db.execute(
+      '''
       INSERT OR IGNORE INTO regles_categorisation (mot_cle, id_categorie) VALUES
       ('taxi',(SELECT id_categorie FROM categories WHERE nom_categorie='Transport')),
       ('bus',(SELECT id_categorie FROM categories WHERE nom_categorie='Transport')),
@@ -158,15 +269,20 @@ class DatabaseHelper {
       ('hopital',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
       ('hôpital',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
       ('jeux',(SELECT id_categorie FROM categories WHERE nom_categorie='Loisirs')),
-      ('cinema',(SELECT id_categorie FROM categories WHERE nom_categorie='Loisirs'))''');
+      ('cinema',(SELECT id_categorie FROM categories WHERE nom_categorie='Loisirs'))''',
+    );
 
-    await db.execute('''
+    await db.execute(
+      '''
       INSERT INTO depenses (description, montant, date_depense, id_categorie) VALUES
       ('Taxi vers ENIAD',25,'2026-12-09',(SELECT id_categorie FROM categories WHERE nom_categorie='Transport')),
       ('Restaurant',40,'2026-12-08',(SELECT id_categorie FROM categories WHERE nom_categorie='Alimentation')),
       ('Livre Python',80,'2026-12-07',(SELECT id_categorie FROM categories WHERE nom_categorie='Études')),
       ('Abonnement transport',100,'2026-12-06',(SELECT id_categorie FROM categories WHERE nom_categorie='Transport')),
       ('Achat de pharmacie',120,'2026-12-02',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('Cinéma',60,'2026-12-05',(SELECT id_categorie FROM categories WHERE nom_categorie='Loisirs'))''');
+      ('Cinéma',60,'2026-12-05',(SELECT id_categorie FROM categories WHERE nom_categorie='Loisirs'))''',
+    );
+
+    await _insertDefaultRules(db);
   }
 }

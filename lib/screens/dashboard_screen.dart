@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../database/database_helper.dart';
 import '../services/budget_service.dart';
 import '../utils/app_colors.dart';
@@ -52,7 +53,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final d = data;
     if (d == null) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: AppColors.emerald)),
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.emerald),
+        ),
       );
     }
 
@@ -100,7 +103,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget buildHeader(DashboardData d) {
     return Container(
       padding: EdgeInsets.fromLTRB(
-          20, MediaQuery.of(context).padding.top + 12, 20, 24),
+        20,
+        MediaQuery.of(context).padding.top + 12,
+        20,
+        24,
+      ),
       decoration: const BoxDecoration(
         gradient: AppColors.mainGradient,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
@@ -110,14 +117,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.account_balance_wallet,
-                  color: Colors.white, size: 30),
+              const Icon(
+                Icons.account_balance_wallet,
+                color: Colors.white,
+                size: 30,
+              ),
               const SizedBox(width: 8),
-              const Text('SmartExpense AI',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold)),
+              const Text(
+                'SmartExpense AI',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               const Spacer(),
               IconButton(
                 tooltip: 'Notifications',
@@ -135,14 +148,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          const Text('Bonjour 👋',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold)),
+          const Text(
+            'Bonjour 👋',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           const SizedBox(height: 4),
-          const Text('Gérez intelligemment vos finances !',
-              style: TextStyle(color: Colors.white70, fontSize: 14)),
+          const Text(
+            'Gérez intelligemment vos finances !',
+            style: TextStyle(color: Colors.white70, fontSize: 14),
+          ),
         ],
       ),
     );
@@ -169,13 +187,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            Icon(alerte == null ? Icons.check_circle : Icons.error, color: color),
+            Icon(
+              alerte == null ? Icons.check_circle : Icons.error,
+              color: color,
+            ),
             const SizedBox(width: 10),
-            const Text('Notifications',
-                style: TextStyle(
-                    color: AppColors.navy,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold)),
+            const Text(
+              'Notifications',
+              style: TextStyle(
+                color: AppColors.navy,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ],
         ),
         content: Text(
@@ -185,8 +209,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Fermer',
-                style: TextStyle(color: AppColors.navy)),
+            child: const Text(
+              'Fermer',
+              style: TextStyle(color: AppColors.navy),
+            ),
           ),
         ],
       ),
@@ -198,17 +224,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Text('Catégories principales',
-            style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.bold)),
+        const Text(
+          'Catégories principales',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         if (widget.onSeeAllCategories != null)
           GestureDetector(
             onTap: widget.onSeeAllCategories,
-            child: const Text('Voir tout →',
-                style: TextStyle(
-                    color: AppColors.cyan, fontWeight: FontWeight.w600)),
+            child: const Text(
+              'Voir tout →',
+              style: TextStyle(
+                color: AppColors.cyan,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
       ],
     );
@@ -224,9 +257,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppColors.border),
         ),
-        child: const Text('Aucune dépense ce mois-ci',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary)),
+        child: const Text(
+          'Aucune dépense ce mois-ci',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
       );
     }
 
@@ -256,16 +291,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Icon(iconFromName(c.icone), color: color),
                 ),
                 const SizedBox(height: 8),
-                Text(c.nom,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13)),
-                Text(formatMad(c.total),
-                    style: const TextStyle(
-                        color: AppColors.textSecondary, fontSize: 12)),
+                Text(
+                  c.nom,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  formatMad(c.total),
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           );

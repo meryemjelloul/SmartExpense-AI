@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../services/budget_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/format.dart';
@@ -50,19 +51,28 @@ class WeekCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Cette semaine',
-                        style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold)),
-                    Text('du ${formatDayMonth(lundi)} au ${formatDayMonth(dimanche)}',
-                        style: const TextStyle(
-                            color: AppColors.textSecondary, fontSize: 12)),
+                    const Text(
+                      'Cette semaine',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'du ${formatDayMonth(lundi)} au ${formatDayMonth(dimanche)}',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Text('${data.pourcentageSemaine.toStringAsFixed(0)}%',
-                  style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+              Text(
+                '${data.pourcentageSemaine.toStringAsFixed(0)}%',
+                style: TextStyle(color: color, fontWeight: FontWeight.bold),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -78,7 +88,7 @@ class WeekCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             '${formatMad(data.totalSemaine)} dépensés sur '
-                '${formatMad(data.limiteSemaine)}',
+            '${formatMad(data.limiteSemaine)}',
             style: const TextStyle(color: AppColors.textPrimary),
           ),
 
@@ -87,7 +97,7 @@ class WeekCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Plafond réduit de ${formatMad(data.reportSemaine)} '
-                  '(dépassement de la semaine dernière)',
+              '(dépassement de la semaine dernière)',
               style: const TextStyle(color: AppColors.warning, fontSize: 12),
             ),
           ],
@@ -101,7 +111,9 @@ class WeekCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.expense.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.expense.withValues(alpha: 0.5)),
+                border: Border.all(
+                  color: AppColors.expense.withValues(alpha: 0.5),
+                ),
               ),
               child: Row(
                 children: [
@@ -110,18 +122,21 @@ class WeekCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Vous avez dépassé votre budget de cette semaine de '
-                          '${formatMad(-data.restantSemaine)} !',
+                      '${formatMad(-data.restantSemaine)} !',
                       style: const TextStyle(
-                          color: AppColors.expense, fontWeight: FontWeight.w600),
+                        color: AppColors.expense,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
               ),
             )
           else
-            Text('Reste ${formatMad(data.restantSemaine)} cette semaine',
-                style: TextStyle(color: color, fontWeight: FontWeight.w600)),
-
+            Text(
+              'Reste ${formatMad(data.restantSemaine)} cette semaine',
+              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            ),
         ],
       ),
     );

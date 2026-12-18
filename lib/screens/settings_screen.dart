@@ -125,9 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _addNewMonthBudget() async {
     final now = DateTime.now();
-    final controller = TextEditingController(
-      text: BudgetService.monthKey(now),
-    );
+    final controller = TextEditingController(text: BudgetService.monthKey(now));
     final picked = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -242,8 +240,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const Divider(height: 1, color: AppColors.border),
                         SwitchListTile(
                           secondary: CircleAvatar(
-                            backgroundColor:
-                                AppColors.emerald.withValues(alpha: 0.14),
+                            backgroundColor: AppColors.emerald.withValues(
+                              alpha: 0.14,
+                            ),
                             child: const Icon(
                               Icons.auto_awesome_rounded,
                               color: AppColors.emerald,
@@ -300,25 +299,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ..._budgets
                             .where((b) => b.mois != currentMonth)
                             .take(4)
-                            .map((b) => Column(
-                                  children: [
-                                    const Divider(
-                                        height: 1, color: AppColors.border),
-                                    _navTile(
-                                      icon: Icons.calendar_month_rounded,
-                                      color: AppColors.textSecondary,
-                                      title: monthLabel(b.mois),
-                                      subtitle: formatMad(b.montantLimite),
-                                      onTap: () {
-                                        showEditBudgetDialog(
-                                          context,
-                                          mois: b.mois,
-                                          current: b.montantLimite,
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                )),
+                            .map(
+                              (b) => Column(
+                                children: [
+                                  const Divider(
+                                    height: 1,
+                                    color: AppColors.border,
+                                  ),
+                                  _navTile(
+                                    icon: Icons.calendar_month_rounded,
+                                    color: AppColors.textSecondary,
+                                    title: monthLabel(b.mois),
+                                    subtitle: formatMad(b.montantLimite),
+                                    onTap: () {
+                                      showEditBudgetDialog(
+                                        context,
+                                        mois: b.mois,
+                                        current: b.montantLimite,
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
                       ]),
                       const SizedBox(height: 20),
                       _sectionTitle('Données hors-ligne'),
@@ -337,8 +340,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const ListTile(
                           leading: CircleAvatar(
                             backgroundColor: AppColors.background,
-                            child: Icon(Icons.lock_outline_rounded,
-                                color: AppColors.navy),
+                            child: Icon(
+                              Icons.lock_outline_rounded,
+                              color: AppColors.navy,
+                            ),
                           ),
                           title: Text(
                             'SmartExpense AI · v1.0.0',

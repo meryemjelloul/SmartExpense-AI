@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+
 import '../services/budget_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/format.dart';
@@ -56,7 +58,10 @@ class _BudgetCardState extends State<BudgetCard> {
           borderRadius: BorderRadius.circular(20),
           boxShadow: const [
             BoxShadow(
-                color: Color(0x14061B49), blurRadius: 16, offset: Offset(0, 6)),
+              color: Color(0x14061B49),
+              blurRadius: 16,
+              offset: Offset(0, 6),
+            ),
           ],
         ),
         child: Column(
@@ -70,23 +75,33 @@ class _BudgetCardState extends State<BudgetCard> {
                     color: AppColors.background,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.calendar_month, color: AppColors.navy),
+                  child: const Icon(
+                    Icons.calendar_month,
+                    color: AppColors.navy,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Budget mensuel · ${monthLabel(data.mois)}',
-                          style: const TextStyle(
-                              color: AppColors.textSecondary, fontSize: 13)),
+                      Text(
+                        'Budget mensuel · ${monthLabel(data.mois)}',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
                       blurIfHidden(
                         Text(
-                          data.hasBudget ? formatMad(data.limite) : 'Non défini',
+                          data.hasBudget
+                              ? formatMad(data.limite)
+                              : 'Non défini',
                           style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold),
+                            color: AppColors.textPrimary,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ],
@@ -110,11 +125,12 @@ class _BudgetCardState extends State<BudgetCard> {
               ),
               const SizedBox(height: 12),
               GradientButton(
-                  label: 'Définir mon budget',
-                  icon: Icons.add,
-                  onPressed: widget.onEdit),
+                label: 'Définir mon budget',
+                icon: Icons.add,
+                onPressed: widget.onEdit,
+              ),
             ] else
-            // ----- Budget défini : cercle + dépensé + reste -----
+              // ----- Budget défini : cercle + dépensé + reste -----
               Row(
                 children: [
                   SizedBox(
@@ -131,11 +147,14 @@ class _BudgetCardState extends State<BudgetCard> {
                             valueColor: AlwaysStoppedAnimation(status),
                           ),
                         ),
-                        Text('${data.pourcentage.toStringAsFixed(1)}%',
-                            style: TextStyle(
-                                color: status,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 17)),
+                        Text(
+                          '${data.pourcentage.toStringAsFixed(1)}%',
+                          style: TextStyle(
+                            color: status,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -144,14 +163,19 @@ class _BudgetCardState extends State<BudgetCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        legend(AppColors.electricBlue, 'Dépensé',
-                            formatMad(data.totalDepenses),
-                            AppColors.textPrimary),
+                        legend(
+                          AppColors.electricBlue,
+                          'Dépensé',
+                          formatMad(data.totalDepenses),
+                          AppColors.textPrimary,
+                        ),
                         const SizedBox(height: 14),
                         legend(
                           data.depasse ? AppColors.expense : AppColors.emerald,
                           data.depasse ? 'Dépassement' : 'Reste estimé',
-                          formatMad(data.depasse ? -data.restant : data.restant),
+                          formatMad(
+                            data.depasse ? -data.restant : data.restant,
+                          ),
                           data.depasse
                               ? AppColors.expense
                               : AppColors.textPrimary,
@@ -167,15 +191,20 @@ class _BudgetCardState extends State<BudgetCard> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(hidden ? Icons.visibility_off : Icons.visibility,
-                    size: 16, color: AppColors.textSecondary),
+                Icon(
+                  hidden ? Icons.visibility_off : Icons.visibility,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   hidden
                       ? 'Montants masqués · touchez pour afficher'
                       : 'Touchez la carte pour masquer les montants',
                   style: const TextStyle(
-                      color: AppColors.textSecondary, fontSize: 12),
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
@@ -200,15 +229,22 @@ class _BudgetCardState extends State<BudgetCard> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label,
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 13)),
+            Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
+            ),
             blurIfHidden(
-              Text(value,
-                  style: TextStyle(
-                      color: valueColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 17)),
+              Text(
+                value,
+                style: TextStyle(
+                  color: valueColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                ),
+              ),
             ),
           ],
         ),
@@ -238,13 +274,19 @@ class BudgetAlertBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(data.depasse ? Icons.error : Icons.warning_amber_rounded,
-              color: color),
+          Icon(
+            data.depasse ? Icons.error : Icons.warning_amber_rounded,
+            color: color,
+          ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(message,
-                style: const TextStyle(
-                    color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),

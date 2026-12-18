@@ -1,0 +1,5064 @@
+﻿===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\add_expense_screen.dart =====
+import 'package:flutter/material.dart';
+
+import '../models/expense.dart';
+import 'expenses/expense_form_screen.dart';
+
+class AddExpenseScreen extends StatelessWidget {
+  final Expense? expense;
+
+  const AddExpenseScreen({super.key, this.expense});
+
+  @override
+  Widget build(BuildContext context) {
+    return ExpenseFormScreen(expense: expense);
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\dashboard_screen.dart =====
+import 'package:flutter/material.dart';
+
+import '../database/database_helper.dart';
+import '../services/budget_service.dart';
+import '../utils/app_colors.dart';
+import '../utils/category_icons.dart';
+import '../utils/format.dart';
+import '../widgets/budget_card.dart';
+import '../widgets/edit_budget_dialog.dart';
+import '../widgets/week_card.dart';
+
+/// Écran « Accueil » : budget du mois, total dépensé, reste estimé,
+/// catégories principales, alerte de dépassement.
+class DashboardScreen extends StatefulWidget {
+  /// Branché plus tard par la personne qui assemble la navigation.
+  final VoidCallback? onSeeAllCategories;
+
+  const DashboardScreen({super.key, this.onSeeAllCategories});
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  DashboardData? data; // null tant que les données ne sont pas chargées
+
+  @override
+  void initState() {
+    super.initState();
+    loadData();
+    // Quand un autre écran modifie la base (ajout d'une dépense...),
+    // dataVersion change et on recharge (ValueNotifier, séance 8).
+    DatabaseHelper.dataVersion.addListener(loadData);
+  }
+
+  @override
+  void dispose() {
+    DatabaseHelper.dataVersion.removeListener(loadData);
+    super.dispose();
+  }
+
+  Future<void> loadData() async {
+    final mois = BudgetService.monthKey(DateTime.now());
+    final result = await BudgetService.loadDashboard(mois);
+    if (!mounted) return;
+    setState(() {
+      data = result;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = data;
+    if (d == null) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.emerald),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: RefreshIndicator(
+        color: AppColors.emerald,
+        onRefresh: loadData,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          children: [
+            buildHeader(d),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  BudgetCard(
+                    data: d,
+                    onEdit: () {
+                      showEditBudgetDialog(
+                        context,
+                        mois: d.mois,
+                        current: d.budget?.montantLimite,
+                      );
+                    },
+                  ),
+                  BudgetAlertBanner(data: d),
+                  WeekCard(data: d),
+                  const SizedBox(height: 22),
+                  buildCategoriesTitle(),
+                  const SizedBox(height: 10),
+                  buildCategories(d),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- En-tête : logo, cloche, bienvenue ----------
+  Widget buildHeader(DashboardData d) {
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        MediaQuery.of(context).padding.top + 12,
+        20,
+        24,
+      ),
+      decoration: const BoxDecoration(
+        gradient: AppColors.mainGradient,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.account_balance_wallet,
+                color: Colors.white,
+                size: 30,
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'SmartExpense AI',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Notifications',
+                onPressed: () => showAlerts(d),
+                // Fond rouge (dépassé), orange (proche de la limite) ou rien.
+                style: IconButton.styleFrom(backgroundColor: couleurCloche(d)),
+                icon: Icon(
+                  d.alerte == null
+                      ? Icons.notifications_none
+                      : Icons.notifications_active,
+                  color: Colors.white,
+                  size: 28,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Bonjour 👋',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Gérez intelligemment vos finances !',
+            style: TextStyle(color: Colors.white70, fontSize: 14),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Cloche ----------
+  /// Couleur de fond de la cloche : rouge si budget dépassé,
+  /// orange si on approche de la limite (80 %), sinon transparent.
+  Color couleurCloche(DashboardData d) {
+    if (d.depasse) return AppColors.expense;
+    if (d.proche) return AppColors.warning;
+    return Colors.transparent;
+  }
+
+  /// Ouvre une fenêtre AU MILIEU de l'écran avec le message de la cloche.
+  void showAlerts(DashboardData d) {
+    final alerte = d.alerte;
+    final color = alerte == null ? AppColors.emerald : budgetStatusColor(d);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(
+              alerte == null ? Icons.check_circle : Icons.error,
+              color: color,
+            ),
+            const SizedBox(width: 10),
+            const Text(
+              'Notifications',
+              style: TextStyle(
+                color: AppColors.navy,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          alerte ?? 'votre budget est sous contrôle.',
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(
+              'Fermer',
+              style: TextStyle(color: AppColors.navy),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Catégories principales ----------
+  Widget buildCategoriesTitle() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        const Text(
+          'Catégories principales',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        if (widget.onSeeAllCategories != null)
+          GestureDetector(
+            onTap: widget.onSeeAllCategories,
+            child: const Text(
+              'Voir tout →',
+              style: TextStyle(
+                color: AppColors.cyan,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget buildCategories(DashboardData d) {
+    if (d.topCategories.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Text(
+          'Aucune dépense ce mois-ci',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 126,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: d.topCategories.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final c = d.topCategories[index];
+          final color = AppColors.fromHex(c.couleur);
+          return Container(
+            width: 104,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: color.withValues(alpha: 0.15),
+                  child: Icon(iconFromName(c.icone), color: color),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  c.nom,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  formatMad(c.total),
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\expenses\expense_form_screen.dart =====
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../models/category.dart';
+import '../../models/expense.dart';
+import '../../services/category_service.dart';
+import '../../services/classification_service.dart';
+import '../../services/preferences_service.dart';
+import '../../utils/app_colors.dart';
+import '../../utils/category_icons.dart';
+
+class ExpenseFormScreen extends StatefulWidget {
+  final Expense? expense;
+
+  const ExpenseFormScreen({super.key, this.expense});
+
+  @override
+  State<ExpenseFormScreen> createState() => _ExpenseFormScreenState();
+}
+
+class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _descriptionController = TextEditingController();
+  final _amountController = TextEditingController();
+
+  String? _classificationExplanation;
+
+  DateTime _selectedDate = DateTime.now();
+  int? _selectedCategoryId;
+  bool _categoryModified = false;
+  bool _isAutoClassified = false;
+  String? _matchedKeyword;
+  bool _isLoadingCategories = true;
+  String _initialDescription = '';
+  Timer? _debounceTimer;
+
+  final ClassificationService _classificationService = ClassificationService();
+  final CategoryService _categoryService = CategoryService();
+
+  static const Color navy = Color(0xFF061B49);
+  static const Color emerald = Color(0xFF00CFA5);
+  static const Color cyan = Color(0xFF08B9D5);
+  static const Color blue = Color(0xFF2878F0);
+  static const Color background = Color(0xFFF5F7FB);
+  static const Color textPrimary = Color(0xFF172B4D);
+  static const Color textSecondary = Color(0xFF718096);
+  static const Color borderColor = Color(0xFFE5EAF2);
+
+  List<Category> _categories = [];
+
+  @override
+  void initState() {
+    super.initState();
+
+    if (widget.expense != null) {
+      _initialDescription = widget.expense!.description.trim();
+      _descriptionController.text = widget.expense!.description;
+      _amountController.text = widget.expense!.montant.toString();
+      _selectedDate = DateTime.parse(widget.expense!.dateDepense);
+      _selectedCategoryId = widget.expense!.idCategorie;
+      _categoryModified = widget.expense!.categorieModifiee;
+      _isAutoClassified = !widget.expense!.categorieModifiee;
+    }
+
+    _descriptionController.addListener(_onDescriptionChanged);
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final loaded = await _categoryService.getActiveCategories();
+      final categories = List<Category>.from(loaded);
+
+      // Si une dépense existante référence une catégorie désactivée, on la conserve.
+      if (widget.expense != null &&
+          !categories.any(
+            (c) => c.idCategorie == widget.expense!.idCategorie,
+          )) {
+        categories.add(
+          Category(
+            idCategorie: widget.expense!.idCategorie,
+            nomCategorie:
+                widget.expense!.nomCategorie ??
+                'Catégorie #${widget.expense!.idCategorie}',
+            icone: widget.expense!.icone,
+            couleur: widget.expense!.couleur,
+            active: false,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _categories = categories;
+        _isLoadingCategories = false;
+        if (_selectedCategoryId == null && categories.isNotEmpty) {
+          _selectedCategoryId = _defaultCategoryId(categories);
+        }
+      });
+
+      if (widget.expense == null &&
+          !_categoryModified &&
+          _descriptionController.text.trim().isNotEmpty) {
+        await _classifyDescription(_descriptionController.text.trim());
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoadingCategories = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur de chargement des catégories : $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
+  }
+
+  int? _defaultCategoryId(List<Category> categories) {
+    for (final c in categories) {
+      if (c.nomCategorie.toLowerCase() == 'autres') {
+        return c.idCategorie;
+      }
+    }
+    return categories.isNotEmpty ? categories.first.idCategorie : null;
+  }
+
+  void _onDescriptionChanged() {
+    if (_categoryModified) return;
+
+    final description = _descriptionController.text.trim();
+    if (widget.expense != null && description == _initialDescription) {
+      return;
+    }
+
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 150), () {
+      _classifyDescription(description);
+    });
+  }
+
+  Future<void> _classifyDescription(
+    String description, {
+    bool force = false,
+  }) async {
+    if (!mounted || _categoryModified) return;
+    if (!force && !(await PreferencesService.isAutoClassifyEnabled())) return;
+    if (!mounted || _categoryModified) return;
+
+    if (description.isEmpty) {
+      final fallbackId = _defaultCategoryId(_categories);
+      if (!mounted) return;
+      setState(() {
+        if (fallbackId != null) _selectedCategoryId = fallbackId;
+        _isAutoClassified = false;
+        _matchedKeyword = null;
+        _classificationExplanation = null;
+      });
+      return;
+    }
+
+    final result = await _classificationService.classify(description);
+    if (!mounted || _categoryModified) return;
+
+    // Ignorer un résultat périmé si le texte a changé entre-temps.
+    if (_descriptionController.text.trim() != description) return;
+    if (result == null) return;
+
+    // Ignorer une catégorie absente de la liste du formulaire.
+    final exists = _categories.any((c) => c.idCategorie == result.idCategorie);
+    if (!exists) return;
+
+    setState(() {
+      _selectedCategoryId = result.idCategorie;
+      _isAutoClassified = result.isAutomatic;
+      _matchedKeyword = result.motCle;
+    });
+  }
+
+  Future<void> _reclassifyManually() async {
+    setState(() => _categoryModified = false);
+    await _classifyDescription(_descriptionController.text.trim(), force: true);
+  }
+
+  Future<void> _selectDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final firstDate = DateTime(2000);
+
+    DateTime initialDate = DateUtils.dateOnly(_selectedDate);
+    if (initialDate.isAfter(today)) initialDate = today;
+    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: today,
+      helpText: 'Choisir la date de la dépense',
+      cancelText: 'Annuler',
+      confirmText: 'Confirmer',
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: navy,
+              onPrimary: Colors.white,
+              surface: Colors.white,
+              onSurface: textPrimary,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (date != null && mounted) {
+      setState(() => _selectedDate = date);
+    }
+  }
+
+  String _formatDate(DateTime date) {
+    return '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/'
+        '${date.year}';
+  }
+
+  Category? get _selectedCategory {
+    if (_categories.isEmpty) return null;
+    return _categories.firstWhere(
+      (category) => category.idCategorie == _selectedCategoryId,
+      orElse: () => _categories.last,
+    );
+  }
+
+  String? _validateDescription(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Veuillez saisir une description';
+    }
+    if (value.trim().length < 2) return 'Minimum 2 caractères';
+    if (value.trim().length > 100) return 'Maximum 100 caractères';
+    return null;
+  }
+
+  String? _validateAmount(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Veuillez saisir un montant';
+    }
+
+    final montant = value.trim().replaceAll(',', '.');
+    final regex = RegExp(r'^\d+(\.\d{1,2})?$');
+
+    if (!regex.hasMatch(montant)) {
+      return 'Montant invalide (exemple : 25.50)';
+    }
+
+    final amount = double.tryParse(montant);
+    if (amount == null || !amount.isFinite || amount <= 0) {
+      return 'Le montant doit être supérieur à zéro';
+    }
+    return null;
+  }
+
+  String? _validateDate() {
+    if (DateUtils.dateOnly(_selectedDate)
+        .isAfter(DateUtils.dateOnly(DateTime.now()))) {
+      return 'La date ne peut pas être dans le futur';
+    }
+    return null;
+  }
+
+  void _saveExpense() {
+    if (!_formKey.currentState!.validate()) return;
+
+    final dateError = _validateDate();
+    if (dateError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(dateError), backgroundColor: Colors.redAccent),
+      );
+      return;
+    }
+
+    final categoryExists = _categories.any(
+      (category) => category.idCategorie == _selectedCategoryId,
+    );
+
+    if (!categoryExists || _selectedCategoryId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Veuillez choisir une catégorie valide')),
+      );
+      return;
+    }
+
+    final montant = double.parse(
+      _amountController.text.trim().replaceAll(',', '.'),
+    );
+
+    final expense = Expense(
+      idDepense: widget.expense?.idDepense,
+      description: _descriptionController.text.trim(),
+      montant: montant,
+      dateDepense:
+          '${_selectedDate.year}-'
+          '${_selectedDate.month.toString().padLeft(2, '0')}-'
+          '${_selectedDate.day.toString().padLeft(2, '0')}',
+      idCategorie: _selectedCategoryId!,
+      categorieModifiee: _categoryModified,
+    );
+
+    Navigator.pop(context, expense);
+  }
+
+  @override
+  void dispose() {
+    _debounceTimer?.cancel();
+    _descriptionController.removeListener(_onDescriptionChanged);
+    _descriptionController.dispose();
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  Widget _buildHeader(bool isEditing) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [navy, Color(0xFF123C70), emerald],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -60,
+            top: -45,
+            child: Container(
+              width: 200,
+              height: 200,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0.18),
+                    Colors.white.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Text(
+                          isEditing
+                              ? 'Modifier une dépense'
+                              : 'Nouvelle dépense',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        width: 48,
+                        height: 48,
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: Image.asset(
+                          'assets/images/icon0.png',
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) {
+                            return const Icon(
+                              Icons.account_balance_wallet_rounded,
+                              color: Colors.white,
+                              size: 27,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 17),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      isEditing
+                          ? 'Modifiez les informations de votre dépense.'
+                          : 'Enregistrez et suivez vos dépenses.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.82),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionLabel(String title, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: blue),
+          const SizedBox(width: 9),
+          Text(
+            title,
+            style: const TextStyle(
+              color: textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration(String hint, IconData icon) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Color(0xFFA0AEC0), fontSize: 14),
+      prefixIcon: Icon(icon, color: cyan, size: 22),
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 19),
+      errorStyle: const TextStyle(fontSize: 11),
+      counterStyle: const TextStyle(color: textSecondary, fontSize: 11),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(color: borderColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(color: borderColor),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(color: cyan, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(color: Colors.redAccent),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _buildDateField() {
+    return InkWell(
+      onTap: _selectDate,
+      borderRadius: BorderRadius.circular(17),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          children: [
+            Container(
+              height: 42,
+              width: 42,
+              decoration: BoxDecoration(
+                color: cyan.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const Icon(Icons.calendar_month_rounded, color: cyan),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _formatDate(_selectedDate),
+                    style: const TextStyle(
+                      color: textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Appuyez pour modifier la date',
+                    style: TextStyle(color: textSecondary, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: textSecondary,
+              size: 25,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSuggestionCard() {
+    final category = _selectedCategory;
+    if (category == null) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(color: borderColor),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2, color: cyan),
+            ),
+            SizedBox(width: 12),
+            Text(
+              'Chargement des catégories...',
+              style: TextStyle(color: textSecondary, fontSize: 13),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final categoryColor = AppColors.fromHex(category.couleur);
+    final String subtitle;
+    if (_categoryModified) {
+      subtitle = 'Catégorie choisie manuellement';
+    } else if (_isAutoClassified && _matchedKeyword != null) {
+      subtitle = 'Détectée automatiquement (mot-clé : $_matchedKeyword)';
+    } else if (_isAutoClassified) {
+      subtitle = 'Catégorie détectée automatiquement';
+    } else {
+      subtitle = 'Catégorie par défaut';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          BoxShadow(
+            color: navy.withValues(alpha: 0.035),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            height: 51,
+            width: 51,
+            decoration: BoxDecoration(
+              color: categoryColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(
+              iconFromName(category.icone),
+              color: categoryColor,
+              size: 25,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  category.nomCategorie,
+                  style: const TextStyle(
+                    color: navy,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                 String subtitle;
+
+                if (_categoryModified) {
+                  subtitle = 'Catégorie choisie manuellement';
+                } else if (_isAutoClassified && _matchedKeyword != null) {
+                  subtitle = 'Détectée grâce au mot-clé : $_matchedKeyword';
+                } else if (_isAutoClassified) {
+                  subtitle = 'Catégorie détectée automatiquement';
+                } else {
+                  subtitle = 'Aucune règle fiable : vérifiez la catégorie';
+                } 
+                  style: const TextStyle(color: textSecondary, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          if (_categoryModified)
+            IconButton(
+              tooltip: 'Reclassifier automatiquement',
+              onPressed: _reclassifyManually,
+              icon: const Icon(Icons.auto_fix_high_rounded, color: blue),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [blue, cyan]),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const Icon(
+                Icons.auto_awesome_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSaveButton(bool isEditing) {
+    return Container(
+      width: double.infinity,
+      height: 58,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [navy, Color(0xFF087D88), emerald],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: emerald.withValues(alpha: 0.23),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _saveExpense,
+          borderRadius: BorderRadius.circular(18),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                isEditing
+                    ? Icons.save_rounded
+                    : Icons.add_circle_outline_rounded,
+                color: Colors.white,
+                size: 23,
+              ),
+              const SizedBox(width: 11),
+              Text(
+                isEditing
+                    ? 'Enregistrer les modifications'
+                    : 'Enregistrer la dépense',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.expense != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: isDark
+            ? Brightness.light
+            : Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: background,
+        body: Column(
+          children: [
+            _buildHeader(isEditing),
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 30),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _sectionLabel('Description', Icons.edit_note_rounded),
+                        TextFormField(
+                          controller: _descriptionController,
+                          maxLength: 100,
+                          textCapitalization: TextCapitalization.sentences,
+                          textInputAction: TextInputAction.next,
+                          decoration: _inputDecoration(
+                            'Ex : Taxi vers ENIAD',
+                            Icons.description_outlined,
+                          ),
+                          validator: _validateDescription,
+                        ),
+                        const SizedBox(height: 21),
+                        _sectionLabel('Montant', Icons.payments_outlined),
+                        TextFormField(
+                          controller: _amountController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          textInputAction: TextInputAction.done,
+                          decoration:
+                              _inputDecoration(
+                                'Ex : 25.00',
+                                Icons.account_balance_wallet_outlined,
+                              ).copyWith(
+                                suffixIcon: const Padding(
+                                  padding: EdgeInsets.only(right: 15),
+                                  child: Center(
+                                    widthFactor: 1,
+                                    child: Text(
+                                      'MAD',
+                                      style: TextStyle(
+                                        color: emerald,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          validator: _validateAmount,
+                        ),
+                        const SizedBox(height: 23),
+                        _sectionLabel(
+                          'Date de la dépense',
+                          Icons.calendar_month_rounded,
+                        ),
+                        _buildDateField(),
+                        const SizedBox(height: 25),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _sectionLabel(
+                                'Catégorie suggérée',
+                                Icons.auto_awesome_rounded,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: blue.withValues(alpha: 0.09),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Text(
+                                'SMART AI',
+                                style: TextStyle(
+                                  color: blue,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 10,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        _buildSuggestionCard(),
+                        const SizedBox(height: 24),
+                        _sectionLabel(
+                          'Changer la catégorie',
+                          Icons.category_outlined,
+                        ),
+                        if (_isLoadingCategories)
+                          const Center(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: CircularProgressIndicator(color: emerald),
+                            ),
+                          )
+                        else
+                          DropdownButtonFormField<int>(
+                            key: ValueKey(_selectedCategoryId),
+                            initialValue: _selectedCategoryId,
+                            isExpanded: true,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: textSecondary,
+                            ),
+                            decoration: _inputDecoration(
+                              'Sélectionner une catégorie',
+                              Icons.grid_view_rounded,
+                            ),
+                            items: _categories.map((category) {
+                              final color = AppColors.fromHex(category.couleur);
+                              return DropdownMenuItem<int>(
+                                value: category.idCategorie,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      iconFromName(category.icone),
+                                      color: color,
+                                      size: 21,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      category.nomCategorie,
+                                      style: const TextStyle(
+                                        color: textPrimary,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _selectedCategoryId = value;
+                                  _categoryModified = true;
+                                  _isAutoClassified = false;
+                                  _matchedKeyword = null;
+                                });
+                              }
+                            },
+                            validator: (value) {
+                              if (value == null) {
+                                return 'Choisissez une catégorie';
+                              }
+                              return null;
+                            },
+                          ),
+                        const SizedBox(height: 32),
+                        _buildSaveButton(isEditing),
+                        const SizedBox(height: 16),
+                        Center(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.lock_outline_rounded,
+                                size: 14,
+                                color: textSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Vos informations financières restent privées.',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: textSecondary.withValues(alpha: 0.9),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\expenses\expenses_screen.dart =====
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../database/database_helper.dart';
+import '../../models/category.dart';
+import '../../models/expense.dart';
+import '../../services/category_service.dart';
+import '../../services/expense_service.dart';
+import '../../utils/app_colors.dart';
+import '../../utils/category_icons.dart';
+import '../../utils/format.dart';
+import 'expense_form_screen.dart';
+
+class ExpensesScreen extends StatefulWidget {
+  const ExpensesScreen({super.key});
+
+  @override
+  State<ExpensesScreen> createState() => _ExpensesScreenState();
+}
+
+class _ExpensesScreenState extends State<ExpensesScreen> {
+  static const Color navy = Color(0xFF061B49);
+  static const Color blue = Color(0xFF123C70);
+  static const Color cyan = Color(0xFF08B9D5);
+  static const Color emerald = Color(0xFF00CFA5);
+  static const Color background = Color(0xFFF4F7FC);
+  static const Color textPrimary = Color(0xFF172B4D);
+  static const Color textSecondary = Color(0xFF8491A5);
+  static const Color expenseRed = Color(0xFFE66B7A);
+
+  final TextEditingController _searchController = TextEditingController();
+
+  final ExpenseService _expenseService = ExpenseService();
+  final CategoryService _categoryService = CategoryService();
+
+  List<Expense> _expenses = [];
+  List<Category> _categories = [];
+  Map<int, Category> _categoriesById = {};
+  int? _selectedCategoryFilterId;
+  String? _selectedMonthFilter;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExpenses();
+    DatabaseHelper.dataVersion.addListener(_loadExpenses);
+  }
+
+  // CHARGEMENT DES DEPENSES ET DES CATEGORIES
+  Future<void> _loadExpenses() async {
+    try {
+      final expenses = await _expenseService.getExpenses();
+      final categories = await _categoryService.getActiveCategories();
+
+      if (!mounted) return;
+
+      setState(() {
+        _expenses = expenses;
+        _categories = categories;
+        _categoriesById = {
+          for (final category in categories)
+            if (category.idCategorie != null) category.idCategorie!: category,
+        };
+        if (_selectedCategoryFilterId != null &&
+            !_categoriesById.containsKey(_selectedCategoryFilterId)) {
+          _selectedCategoryFilterId = null;
+        }
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur de chargement : $e'),
+          backgroundColor: expenseRed,
+        ),
+      );
+    }
+  }
+
+  // CALCUL DU TOTAL
+  double get _total {
+    return _expenses.fold(0.0, (sum, expense) => sum + expense.montant);
+  }
+
+  String _categoryName(Expense expense) {
+    return expense.nomCategorie ??
+        _categoriesById[expense.idCategorie]?.nomCategorie ??
+        'Autres';
+  }
+
+  List<String> get _availableMonths {
+    final months = <String>{
+      for (final e in _expenses)
+        if (e.dateDepense.length >= 7) e.dateDepense.substring(0, 7),
+    }.toList()..sort((a, b) => b.compareTo(a));
+    return months;
+  }
+
+  // RECHERCHE, FILTRES ET TRI
+  List<Expense> get _filteredExpenses {
+    final query = _searchController.text.toLowerCase().trim();
+
+    final result = _expenses.where((expense) {
+      if (_selectedCategoryFilterId != null &&
+          expense.idCategorie != _selectedCategoryFilterId) {
+        return false;
+      }
+      if (_selectedMonthFilter != null &&
+          !expense.dateDepense.startsWith(_selectedMonthFilter!)) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+
+      final category = _categoryName(expense);
+      return expense.description.toLowerCase().contains(query) ||
+          category.toLowerCase().contains(query);
+    }).toList();
+
+    result.sort((a, b) => b.dateDepense.compareTo(a.dateDepense));
+
+    return result;
+  }
+
+  double get _filteredTotal =>
+      _filteredExpenses.fold(0.0, (sum, e) => sum + e.montant);
+
+  bool get _hasActiveFilters =>
+      _searchController.text.trim().isNotEmpty ||
+      _selectedCategoryFilterId != null ||
+      _selectedMonthFilter != null;
+
+  // FORMATAGE DE LA DATE
+  String _formatDate(String date) {
+    try {
+      final d = DateTime.parse(date);
+
+      return '${d.day.toString().padLeft(2, '0')}/'
+          '${d.month.toString().padLeft(2, '0')}/'
+          '${d.year}';
+    } catch (e) {
+      return date;
+    }
+  }
+
+  // AJOUT
+  Future<void> _addExpense() async {
+    final result = await Navigator.push<Expense>(
+      context,
+      MaterialPageRoute(builder: (_) => const ExpenseFormScreen()),
+    );
+
+    if (result != null && mounted) {
+      try {
+        await _expenseService.addExpense(result);
+        await _loadExpenses();
+      } catch (e) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur lors de l’ajout : $e'),
+            backgroundColor: expenseRed,
+          ),
+        );
+      }
+    }
+  }
+
+  // MODIFICATION
+  Future<void> _editExpense(Expense expense) async {
+    final result = await Navigator.push<Expense>(
+      context,
+      MaterialPageRoute(builder: (_) => ExpenseFormScreen(expense: expense)),
+    );
+
+    if (result != null && mounted) {
+      try {
+        await _expenseService.updateExpense(result);
+        await _loadExpenses();
+      } catch (e) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur lors de la modification : $e'),
+            backgroundColor: expenseRed,
+          ),
+        );
+      }
+    }
+  }
+
+  // SUPPRESSION
+  Future<void> _deleteExpense(Expense expense) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          title: const Text('Supprimer cette dépense ?'),
+          content: Text(
+            'Voulez-vous vraiment supprimer "${expense.description}" ?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text(
+                'Annuler',
+                style: TextStyle(color: textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: expenseRed,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('Supprimer'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm == true && expense.idDepense != null && mounted) {
+      try {
+        await _expenseService.deleteExpense(expense.idDepense!);
+        await _loadExpenses();
+
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Dépense supprimée avec succès.'),
+            backgroundColor: emerald,
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur lors de la suppression : $e'),
+            backgroundColor: expenseRed,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    DatabaseHelper.dataVersion.removeListener(_loadExpenses);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  // HEADER
+  Widget _buildHeader() {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [navy, blue, emerald],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -60,
+            top: -45,
+            child: Container(
+              width: 200,
+              height: 200,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0.18),
+                    Colors.white.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.bar_chart_rounded,
+                          color: Colors.white,
+                          size: 27,
+                        ),
+                      ),
+                      const SizedBox(width: 13),
+                      const Expanded(
+                        child: Text(
+                          'Mes dépenses',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _loadExpenses,
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: Colors.white,
+                          size: 25,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(21),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(23),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.23),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: navy.withValues(alpha: 0.12),
+                          blurRadius: 18,
+                          offset: const Offset(0, 7),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Total des dépenses',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.17),
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                              child: const Icon(
+                                Icons.account_balance_wallet_rounded,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          '${_total.toStringAsFixed(2)} MAD',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 29,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 9),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.receipt_long_rounded,
+                              color: Colors.white70,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              '${_expenses.length} dépenses enregistrées',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // BARRE DE RECHERCHE
+  Widget _buildSearch() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE8EDF4)),
+        boxShadow: [
+          BoxShadow(
+            color: navy.withValues(alpha: 0.035),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (_) {
+          setState(() {});
+        },
+        decoration: InputDecoration(
+          hintText: 'Rechercher une dépense...',
+          hintStyle: const TextStyle(color: textSecondary, fontSize: 14),
+          prefixIcon: const Icon(Icons.search_rounded, color: cyan, size: 25),
+          suffixIcon: _searchController.text.isNotEmpty
+              ? IconButton(
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.close_rounded, color: textSecondary),
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 18),
+        ),
+      ),
+    );
+  }
+
+  // CARTE D'UNE DEPENSE
+  Widget _buildExpenseCard(Expense expense) {
+    final fallbackCat = _categoriesById[expense.idCategorie];
+    final categoryName = _categoryName(expense);
+    final iconName = expense.icone ?? fallbackCat?.icone;
+    final color = AppColors.fromHex(expense.couleur ?? fallbackCat?.couleur);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(21),
+        border: Border.all(color: const Color(0xFFE9EEF5)),
+        boxShadow: [
+          BoxShadow(
+            color: navy.withValues(alpha: 0.045),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            height: 55,
+            width: 55,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.11),
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Icon(iconFromName(iconName), color: color, size: 27),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  expense.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: textPrimary,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '$categoryName • ${_formatDate(expense.dateDepense)}',
+                  style: const TextStyle(color: textSecondary, fontSize: 11),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  '- ${expense.montant.toStringAsFixed(2)} MAD',
+                  style: const TextStyle(
+                    color: expenseRed,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Options',
+            icon: const Icon(Icons.more_vert_rounded, color: textSecondary),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            onSelected: (value) {
+              if (value == 'edit') {
+                _editExpense(expense);
+              } else if (value == 'delete') {
+                _deleteExpense(expense);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Icons.edit_outlined, color: blue),
+                    SizedBox(width: 10),
+                    Text('Modifier'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Icons.delete_outline, color: expenseRed),
+                    SizedBox(width: 10),
+                    Text('Supprimer'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // AUCUNE DEPENSE
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: cyan.withValues(alpha: 0.09),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.receipt_long_rounded,
+              color: cyan,
+              size: 48,
+            ),
+          ),
+          const SizedBox(height: 17),
+          const Text(
+            'Aucune dépense trouvée',
+            style: TextStyle(
+              color: textPrimary,
+              fontWeight: FontWeight.bold,
+              fontSize: 17,
+            ),
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'Ajoutez votre première dépense.',
+            style: TextStyle(color: textSecondary, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryFilters() {
+    if (_categories.isEmpty) return const SizedBox.shrink();
+
+    return SizedBox(
+      height: 38,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: const Text('Toutes'),
+              selected: _selectedCategoryFilterId == null,
+              selectedColor: navy,
+              backgroundColor: Colors.white,
+              labelStyle: TextStyle(
+                color: _selectedCategoryFilterId == null
+                    ? Colors.white
+                    : textPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+              side: const BorderSide(color: Color(0xFFE8EDF4)),
+              onSelected: (_) {
+                setState(() => _selectedCategoryFilterId = null);
+              },
+            ),
+          ),
+          ..._categories.map((category) {
+            final selected = _selectedCategoryFilterId == category.idCategorie;
+            final color = AppColors.fromHex(category.couleur);
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: Icon(
+                  iconFromName(category.icone),
+                  size: 16,
+                  color: selected ? Colors.white : color,
+                ),
+                label: Text(category.nomCategorie),
+                selected: selected,
+                selectedColor: color,
+                backgroundColor: Colors.white,
+                labelStyle: TextStyle(
+                  color: selected ? Colors.white : textPrimary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                side: const BorderSide(color: Color(0xFFE8EDF4)),
+                onSelected: (_) {
+                  setState(() {
+                    _selectedCategoryFilterId = selected
+                        ? null
+                        : category.idCategorie;
+                  });
+                },
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  // AFFICHAGE PRINCIPAL
+  @override
+  Widget build(BuildContext context) {
+    final months = _availableMonths;
+    final selectedMonth = months.contains(_selectedMonthFilter)
+        ? _selectedMonthFilter
+        : null;
+    final filtered = _filteredExpenses;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        // Barre d'état transparente
+        statusBarColor: Colors.transparent,
+
+        // Icônes de l'heure, batterie et réseau en blanc
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+
+        // Barre de navigation Android
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: background,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              _buildHeader(),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 21, 18, 0),
+                  child: Column(
+                    children: [
+                      _buildSearch(),
+                      const SizedBox(height: 12),
+                      _buildCategoryFilters(),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Toutes les dépenses',
+                                  style: TextStyle(
+                                    color: navy,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  _hasActiveFilters
+                                      ? '${filtered.length} résultat(s) • ${formatMad(_filteredTotal)}'
+                                      : '${filtered.length} résultat(s)',
+                                  style: const TextStyle(
+                                    color: textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (months.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFE8EDF4),
+                                ),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String?>(
+                                  value: selectedMonth,
+                                  isDense: true,
+                                  icon: const Icon(
+                                    Icons.calendar_month_rounded,
+                                    size: 16,
+                                    color: cyan,
+                                  ),
+                                  style: const TextStyle(
+                                    color: textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem<String?>(
+                                      value: null,
+                                      child: Text('Tous les mois'),
+                                    ),
+                                    ...months.map(
+                                      (m) => DropdownMenuItem<String?>(
+                                        value: m,
+                                        child: Text(monthLabel(m)),
+                                      ),
+                                    ),
+                                  ],
+                                  onChanged: (value) {
+                                    setState(
+                                      () => _selectedMonthFilter = value,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Expanded(
+                        child: _isLoading
+                            ? const Center(
+                                child: CircularProgressIndicator(
+                                  color: emerald,
+                                ),
+                              )
+                            : filtered.isEmpty
+                            ? _buildEmptyState()
+                            : RefreshIndicator(
+                                color: emerald,
+                                onRefresh: _loadExpenses,
+                                child: ListView.builder(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.only(bottom: 105),
+                                  itemCount: filtered.length,
+                                  itemBuilder: (context, index) {
+                                    return _buildExpenseCard(filtered[index]);
+                                  },
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: _addExpense,
+          backgroundColor: emerald,
+          foregroundColor: navy,
+          elevation: 7,
+          icon: const Icon(Icons.add_rounded, size: 25),
+          label: const Text(
+            'Ajouter',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\expenses_screen.dart =====
+import 'package:flutter/material.dart';
+
+import 'expenses/expenses_screen.dart' as detailed;
+
+class ExpensesScreen extends StatelessWidget {
+  const ExpensesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const detailed.ExpensesScreen();
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\settings\categories_management_screen.dart =====
+import 'package:flutter/material.dart';
+
+import '../../database/database_helper.dart';
+import '../../models/category.dart';
+import '../../services/category_service.dart';
+import '../../utils/app_colors.dart';
+import '../../utils/category_icons.dart';
+
+/// Écran de gestion des catégories (ajout, modification, activation/désactivation).
+class CategoriesManagementScreen extends StatefulWidget {
+  const CategoriesManagementScreen({super.key});
+
+  @override
+  State<CategoriesManagementScreen> createState() =>
+      _CategoriesManagementScreenState();
+}
+
+class _CategoriesManagementScreenState
+    extends State<CategoriesManagementScreen> {
+  final CategoryService _categoryService = CategoryService();
+  List<Category> _categories = [];
+  bool _isLoading = true;
+
+  static const List<String> _availableIcons = [
+  'directions_bus',
+  'restaurant',
+  'school',
+  'home',
+  'medical_services',
+  'sports_esports',
+  'shopping_bag',
+  'receipt_long',
+  'subscriptions',
+  'spa',
+  'family_restroom',
+  'flight',
+  'category',
+];
+
+  static const List<String> _availableColors = [
+    '#2878F0',
+    '#F5A623',
+    '#08B9D5',
+    '#00CFA5',
+    '#F45B69',
+    '#8B5CF6',
+    '#16A675',
+    '#718096',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+    DatabaseHelper.dataVersion.addListener(_loadCategories);
+  }
+
+  @override
+  void dispose() {
+    DatabaseHelper.dataVersion.removeListener(_loadCategories);
+    super.dispose();
+  }
+
+  Future<void> _loadCategories() async {
+    final cats = await _categoryService.getAllCategories();
+    if (!mounted) return;
+    setState(() {
+      _categories = cats;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _openCategoryDialog({Category? existing}) async {
+    final nameController = TextEditingController(
+      text: existing?.nomCategorie ?? '',
+    );
+    String selectedIcon = existing?.icone ?? _availableIcons.last;
+    if (!_availableIcons.contains(selectedIcon)) {
+      selectedIcon = _availableIcons.last;
+    }
+    String selectedColor = existing?.couleur ?? _availableColors.first;
+    if (!_availableColors.contains(selectedColor)) {
+      selectedColor = _availableColors.first;
+    }
+    final formKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            existing == null ? 'Nouvelle catégorie' : 'Modifier la catégorie',
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
+          ),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextFormField(
+                    controller: nameController,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: 'Nom de la catégorie *',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) {
+                        return 'Le nom est obligatoire';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Icône',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _availableIcons.map((iconName) {
+                      final selected = selectedIcon == iconName;
+                      final color = AppColors.fromHex(selectedColor);
+                      return InkWell(
+                        onTap: () =>
+                            setDialogState(() => selectedIcon = iconName),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? color.withValues(alpha: 0.18)
+                                : AppColors.background,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: selected ? color : AppColors.border,
+                              width: selected ? 2 : 1,
+                            ),
+                          ),
+                          child: Icon(
+                            iconFromName(iconName),
+                            color: selected ? color : AppColors.textSecondary,
+                            size: 20,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Couleur',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: _availableColors.map((hex) {
+                      final selected = selectedColor == hex;
+                      final color = AppColors.fromHex(hex);
+                      return GestureDetector(
+                        onTap: () => setDialogState(() => selectedColor = hex),
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: selected
+                                  ? AppColors.navy
+                                  : Colors.transparent,
+                              width: 3,
+                            ),
+                          ),
+                          child: selected
+                              ? const Icon(
+                                  Icons.check,
+                                  color: Colors.white,
+                                  size: 16,
+                                )
+                              : null,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annuler'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+                try {
+                  if (existing == null) {
+                    await _categoryService.addCategory(
+                      nom: nameController.text,
+                      icone: selectedIcon,
+                      couleur: selectedColor,
+                    );
+                  } else {
+                    await _categoryService.updateCategory(
+                      idCategorie: existing.idCategorie!,
+                      nom: nameController.text,
+                      icone: selectedIcon,
+                      couleur: selectedColor,
+                    );
+                  }
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } catch (e) {
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text('Erreur : $e'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameController.dispose();
+
+    if (saved == true && mounted) {
+      await _loadCategories();
+    }
+  }
+
+  Future<void> _toggleActive(Category category, bool value) async {
+    if (category.idCategorie == null) return;
+    try {
+      await _categoryService.setCategoryActive(category.idCategorie!, value);
+      await _loadCategories();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Invalid argument(s): ', '')),
+          backgroundColor: AppColors.expense,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.navy,
+        foregroundColor: Colors.white,
+        title: const Text('Catégories'),
+      ),
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.emerald),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+              itemCount: _categories.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final cat = _categories[index];
+                final color = AppColors.fromHex(cat.couleur);
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: color.withValues(alpha: 0.14),
+                        child: Icon(iconFromName(cat.icone), color: color),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              cat.nomCategorie,
+                              style: TextStyle(
+                                color: cat.active
+                                    ? AppColors.textPrimary
+                                    : AppColors.textSecondary,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                decoration: cat.active
+                                    ? null
+                                    : TextDecoration.lineThrough,
+                              ),
+                            ),
+                            Text(
+                              cat.active ? 'Active' : 'Désactivée',
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Modifier',
+                        onPressed: () => _openCategoryDialog(existing: cat),
+                        icon: const Icon(
+                          Icons.edit_outlined,
+                          color: AppColors.electricBlue,
+                        ),
+                      ),
+                      Switch(
+                        value: cat.active,
+                        activeThumbColor: AppColors.emerald,
+                        onChanged: (v) => _toggleActive(cat, v),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openCategoryDialog(),
+        backgroundColor: AppColors.emerald,
+        foregroundColor: AppColors.navy,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text(
+          'Nouvelle catégorie',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\settings\rules_management_screen.dart =====
+import 'package:flutter/material.dart';
+
+import '../../database/database_helper.dart';
+import '../../models/category.dart';
+import '../../models/category_rule.dart';
+import '../../services/category_service.dart';
+import '../../utils/app_colors.dart';
+import '../../utils/category_icons.dart';
+
+/// Écran de gestion des règles mot-clé -> catégorie pour ClassificationService.
+class RulesManagementScreen extends StatefulWidget {
+  const RulesManagementScreen({super.key});
+
+  @override
+  State<RulesManagementScreen> createState() => _RulesManagementScreenState();
+}
+
+class _RulesManagementScreenState extends State<RulesManagementScreen> {
+  final CategoryService _categoryService = CategoryService();
+  final TextEditingController _searchController = TextEditingController();
+
+  List<RuleDetail> _rules = [];
+  List<Category> _activeCategories = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+    DatabaseHelper.dataVersion.addListener(_loadData);
+  }
+
+  @override
+  void dispose() {
+    DatabaseHelper.dataVersion.removeListener(_loadData);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    final rules = await _categoryService.getRulesWithCategory();
+    final cats = await _categoryService.getActiveCategories();
+    if (!mounted) return;
+    setState(() {
+      _rules = rules;
+      _activeCategories = cats;
+      _isLoading = false;
+    });
+  }
+
+  List<RuleDetail> get _filteredRules {
+    final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return _rules;
+    return _rules.where((r) {
+      return r.rule.motCle.toLowerCase().contains(q) ||
+          r.nomCategorie.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  Future<void> _openRuleDialog({RuleDetail? existing}) async {
+    if (_activeCategories.isEmpty) return;
+
+    final keywordController = TextEditingController(
+      text: existing?.rule.motCle ?? '',
+    );
+    int selectedCategoryId =
+        existing?.rule.idCategorie ?? _activeCategories.first.idCategorie!;
+    if (!_activeCategories.any((c) => c.idCategorie == selectedCategoryId)) {
+      selectedCategoryId = _activeCategories.first.idCategorie!;
+    }
+    final formKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            existing == null ? 'Nouvelle règle' : 'Modifier la règle',
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
+          ),
+
+        
+
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: keywordController,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: 'Mot-clé *',
+                    hintText: 'Ex : supermarche, uber, loyer',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Le mot-clé est obligatoire';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<int>(
+                  initialValue: selectedCategoryId,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'Catégorie cible',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  items: _activeCategories.map((c) {
+                    final color = AppColors.fromHex(c.couleur);
+                    return DropdownMenuItem<int>(
+                      value: c.idCategorie,
+                      child: Row(
+                        children: [
+                          Icon(iconFromName(c.icone), color: color, size: 18),
+                          const SizedBox(width: 8),
+                          Text(c.nomCategorie),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedCategoryId = value);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annuler'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+                try {
+                  if (existing == null) {
+                    await _categoryService.addRule(
+                      CategoryRule(
+                        motCle: keywordController.text,
+                        idCategorie: selectedCategoryId,
+                      ),
+                    );
+                  } else {
+                    await _categoryService.updateRule(
+                      CategoryRule(
+                        idRegle: existing.rule.idRegle,
+                        motCle: keywordController.text,
+                        idCategorie: selectedCategoryId,
+                      ),
+                    );
+                  }
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } catch (e) {
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text('Erreur (mot-clé déjà existant ?) : $e'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    keywordController.dispose();
+
+    if (saved == true && mounted) {
+      await _loadData();
+    }
+  }
+
+  Future<void> _deleteRule(RuleDetail detail) async {
+    final id = detail.rule.idRegle;
+    if (id == null) return;
+    await _categoryService.deleteRule(id);
+    if (!mounted) return;
+    await _loadData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Règle "${detail.rule.motCle}" supprimée'),
+        backgroundColor: AppColors.emerald,
+      ),
+    );
+  }
+
+  Future<void> _restoreDefaults() async {
+    await _categoryService.restoreDefaultRules();
+    if (!mounted) return;
+    await _loadData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Règles par défaut vérifiées'),
+        backgroundColor: AppColors.emerald,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _filteredRules;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.navy,
+        foregroundColor: Colors.white,
+        title: const Text('Règles de classification'),
+        actions: [
+          IconButton(
+            tooltip: 'Restaurer les règles par défaut',
+            onPressed: _restoreDefaults,
+            icon: const Icon(Icons.restore_rounded),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Rechercher un mot-clé ou une catégorie...',
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.cyan,
+                ),
+                filled: true,
+                fillColor: AppColors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(color: AppColors.emerald),
+                  )
+                : filtered.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Aucune règle trouvée',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = filtered[index];
+                      final color = AppColors.fromHex(item.couleur);
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 18,
+                              backgroundColor: color.withValues(alpha: 0.14),
+                              child: Icon(
+                                iconFromName(item.icone),
+                                color: color,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.rule.motCle,
+                                    style: const TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  Text(
+                                    item.nomCategorie,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    switch (item.rule.origine) {
+                                      'defaut' => 'Règle par défaut',
+                                      'utilisateur' => 'Règle personnalisée',
+                                      'apprentissage' => 'Apprise après correction',
+                                      _ => 'Autre origine',
+                                    },
+                                    style: const TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Modifier',
+                              onPressed: () => _openRuleDialog(existing: item),
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                color: AppColors.electricBlue,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Supprimer',
+                              onPressed: () => _deleteRule(item),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: AppColors.expense,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openRuleDialog(),
+        backgroundColor: AppColors.emerald,
+        foregroundColor: AppColors.navy,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text(
+          'Nouvelle règle',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\settings_screen.dart =====
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../database/database_helper.dart';
+import '../models/budget.dart';
+import '../services/budget_service.dart';
+import '../services/category_service.dart';
+import '../services/expense_service.dart';
+import '../services/preferences_service.dart';
+import '../utils/app_colors.dart';
+import '../utils/format.dart';
+import '../widgets/edit_budget_dialog.dart';
+import 'settings/categories_management_screen.dart';
+import 'settings/rules_management_screen.dart';
+
+/// Écran Paramètres : gestion des catégories, règles IA, budgets mensuels,
+/// préférences locales et export CSV hors-ligne.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final CategoryService _categoryService = CategoryService();
+  final ExpenseService _expenseService = ExpenseService();
+
+  int _categoryCount = 0;
+  int _ruleCount = 0;
+  List<Budget> _budgets = [];
+  bool _autoClassify = true;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+    DatabaseHelper.dataVersion.addListener(_loadData);
+  }
+
+  @override
+  void dispose() {
+    DatabaseHelper.dataVersion.removeListener(_loadData);
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    final categories = await _categoryService.getActiveCategories();
+    if (!mounted) return;
+    final rules = await _categoryService.getRules();
+    if (!mounted) return;
+    final budgets = await BudgetService.getAllBudgets();
+    if (!mounted) return;
+    final autoClassify = await PreferencesService.isAutoClassifyEnabled();
+
+    if (!mounted) return;
+    setState(() {
+      _categoryCount = categories.length;
+      _ruleCount = rules.length;
+      _budgets = budgets;
+      _autoClassify = autoClassify;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _toggleAutoClassify(bool value) async {
+    setState(() => _autoClassify = value);
+    await PreferencesService.setAutoClassifyEnabled(value);
+  }
+
+  Future<void> _exportCsv() async {
+    final csv = await _expenseService.exportExpensesToCsv();
+    await Clipboard.setData(ClipboardData(text: csv));
+    if (!mounted) return;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Export CSV prêt',
+          style: TextStyle(
+            color: AppColors.navy,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Le CSV a été copié dans votre presse-papiers.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              constraints: const BoxConstraints(maxHeight: 200),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  csv,
+                  style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addNewMonthBudget() async {
+    final now = DateTime.now();
+    final controller = TextEditingController(text: BudgetService.monthKey(now));
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Choisir un mois',
+          style: TextStyle(
+            color: AppColors.navy,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Mois (YYYY-MM)',
+            hintText: '2026-12',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.navy,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              final text = controller.text.trim();
+              if (RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(text)) {
+                Navigator.pop(ctx, text);
+              }
+            },
+            child: const Text('Continuer'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (picked == null || !mounted) return;
+    final existing = await BudgetService.getBudget(picked);
+    if (!mounted) return;
+    await showEditBudgetDialog(
+      context,
+      mois: picked,
+      current: existing?.montantLimite,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentMonth = BudgetService.monthKey(DateTime.now());
+    Budget? currentBudget;
+    for (final b in _budgets) {
+      if (b.mois == currentMonth) {
+        currentBudget = b;
+        break;
+      }
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.emerald),
+            )
+          : ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                _buildHeader(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle('Intelligence & Catégories'),
+                      _cardGroup([
+                        _navTile(
+                          icon: Icons.category_rounded,
+                          color: AppColors.electricBlue,
+                          title: 'Catégories de dépenses',
+                          subtitle: '$_categoryCount catégorie(s) active(s)',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const CategoriesManagementScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        const Divider(height: 1, color: AppColors.border),
+                        _navTile(
+                          icon: Icons.rule_rounded,
+                          color: AppColors.cyan,
+                          title: 'Règles de classification',
+                          subtitle: '$_ruleCount mot(s)-clé(s) configuré(s)',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const RulesManagementScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        const Divider(height: 1, color: AppColors.border),
+                        SwitchListTile(
+                          secondary: CircleAvatar(
+                            backgroundColor: AppColors.emerald.withValues(
+                              alpha: 0.14,
+                            ),
+                            child: const Icon(
+                              Icons.auto_awesome_rounded,
+                              color: AppColors.emerald,
+                            ),
+                          ),
+                          title: const Text(
+                            'Classification automatique',
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Suggérer une catégorie à la saisie',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                          value: _autoClassify,
+                          activeThumbColor: AppColors.emerald,
+                          onChanged: _toggleAutoClassify,
+                        ),
+                      ]),
+                      const SizedBox(height: 20),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _sectionTitle('Budgets mensuels'),
+                          TextButton.icon(
+                            onPressed: _addNewMonthBudget,
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Ajouter un mois'),
+                          ),
+                        ],
+                      ),
+                      _cardGroup([
+                        _navTile(
+                          icon: Icons.account_balance_wallet_rounded,
+                          color: AppColors.navy,
+                          title: 'Budget de ${monthLabel(currentMonth)}',
+                          subtitle: currentBudget == null
+                              ? 'Non défini'
+                              : formatMad(currentBudget.montantLimite),
+                          onTap: () {
+                            showEditBudgetDialog(
+                              context,
+                              mois: currentMonth,
+                              current: currentBudget?.montantLimite,
+                            );
+                          },
+                        ),
+                        ..._budgets
+                            .where((b) => b.mois != currentMonth)
+                            .take(4)
+                            .map(
+                              (b) => Column(
+                                children: [
+                                  const Divider(
+                                    height: 1,
+                                    color: AppColors.border,
+                                  ),
+                                  _navTile(
+                                    icon: Icons.calendar_month_rounded,
+                                    color: AppColors.textSecondary,
+                                    title: monthLabel(b.mois),
+                                    subtitle: formatMad(b.montantLimite),
+                                    onTap: () {
+                                      showEditBudgetDialog(
+                                        context,
+                                        mois: b.mois,
+                                        current: b.montantLimite,
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                      ]),
+                      const SizedBox(height: 20),
+                      _sectionTitle('Données hors-ligne'),
+                      _cardGroup([
+                        _navTile(
+                          icon: Icons.download_rounded,
+                          color: AppColors.success,
+                          title: 'Exporter les dépenses (CSV)',
+                          subtitle: 'Copier les données locales en CSV',
+                          onTap: _exportCsv,
+                        ),
+                      ]),
+                      const SizedBox(height: 20),
+                      _sectionTitle('À propos'),
+                      _cardGroup([
+                        const ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: AppColors.background,
+                            child: Icon(
+                              Icons.lock_outline_rounded,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                          title: Text(
+                            'SmartExpense AI · v1.0.0',
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Stockage 100% local sur SQLite (aucun cloud requis)',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        MediaQuery.of(context).padding.top + 14,
+        20,
+        24,
+      ),
+      decoration: const BoxDecoration(
+        gradient: AppColors.mainGradient,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.settings_rounded, color: Colors.white, size: 28),
+          SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Paramètres',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'Catégories, règles IA et budgets',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 4),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: AppColors.navy,
+          fontSize: 15,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _cardGroup(List<Widget> children) {
+    return Material(
+      color: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: children),
+    );
+  }
+
+  Widget _navTile({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      onTap: onTap,
+      leading: CircleAvatar(
+        backgroundColor: color.withValues(alpha: 0.14),
+        child: Icon(icon, color: color, size: 20),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w600,
+          fontSize: 15,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+      ),
+      trailing: const Icon(
+        Icons.chevron_right_rounded,
+        color: AppColors.textSecondary,
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\screens\statistics_screen.dart =====
+import 'dart:math' as math;
+
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+
+import '../database/database_helper.dart';
+import '../services/budget_service.dart';
+import '../services/statistics_service.dart';
+import '../utils/app_colors.dart';
+import '../utils/category_icons.dart';
+import '../utils/format.dart';
+
+/// Écran Statistiques : répartition par catégorie, évolution mensuelle
+/// et dépenses quotidiennes calculées depuis SQLite.
+class StatisticsScreen extends StatefulWidget {
+  const StatisticsScreen({super.key});
+
+  @override
+  State<StatisticsScreen> createState() => _StatisticsScreenState();
+}
+
+class _StatisticsScreenState extends State<StatisticsScreen> {
+  String _selectedMonth = BudgetService.monthKey(DateTime.now());
+  StatisticsPeriod _period = StatisticsPeriod.month;
+  StatisticsData? _data;
+  int _touchedPieIndex = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+    DatabaseHelper.dataVersion.addListener(_loadData);
+  }
+
+  @override
+  void dispose() {
+    DatabaseHelper.dataVersion.removeListener(_loadData);
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    final result = await StatisticsService.loadStatistics(
+      mois: _selectedMonth,
+      period: _period,
+    );
+    if (!mounted) return;
+    setState(() {
+      _data = result;
+      _touchedPieIndex = -1;
+    });
+  }
+
+  String _shortMonth(String mois) {
+    final parts = mois.split('-');
+    if (parts.length != 2) return mois;
+    const labels = [
+      'Jan',
+      'Fév',
+      'Mar',
+      'Avr',
+      'Mai',
+      'Jun',
+      'Jul',
+      'Aoû',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Déc',
+    ];
+    final m = int.tryParse(parts[1]) ?? 1;
+    return labels[(m - 1).clamp(0, 11)];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _data;
+    if (d == null) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.emerald),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: RefreshIndicator(
+        color: AppColors.emerald,
+        onRefresh: _loadData,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          children: [
+            _buildHeader(d),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildKpiGrid(d),
+                  const SizedBox(height: 16),
+                  if (d.expenseCount == 0)
+                    _buildEmptyState()
+                  else ...[
+                    _buildCategoryPieCard(d),
+                    const SizedBox(height: 16),
+                    _buildCategoryBreakdownCard(d),
+                  ],
+                  const SizedBox(height: 16),
+                  _buildMonthlyTrendCard(d),
+                  if (d.period == StatisticsPeriod.month &&
+                      d.dailySpending.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    _buildDailySpendingCard(d),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(StatisticsData d) {
+    final months = d.availableMonths.contains(_selectedMonth)
+        ? d.availableMonths
+        : [_selectedMonth, ...d.availableMonths];
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        MediaQuery.of(context).padding.top + 14,
+        20,
+        22,
+      ),
+      decoration: const BoxDecoration(
+        gradient: AppColors.mainGradient,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.bar_chart_rounded,
+                color: Colors.white,
+                size: 28,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Statistiques',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _selectedMonth,
+                    dropdownColor: AppColors.navy,
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    items: months
+                        .map(
+                          (m) => DropdownMenuItem<String>(
+                            value: m,
+                            child: Text(monthLabel(m)),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _selectedMonth = value);
+                        _loadData();
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _periodButton(
+                label: 'Ce mois',
+                selected: _period == StatisticsPeriod.month,
+                onTap: () {
+                  if (_period == StatisticsPeriod.month) return;
+                  setState(() => _period = StatisticsPeriod.month);
+                  _loadData();
+                },
+              ),
+              const SizedBox(width: 10),
+              _periodButton(
+                label: '6 derniers mois',
+                selected: _period == StatisticsPeriod.last6Months,
+                onTap: () {
+                  if (_period == StatisticsPeriod.last6Months) return;
+                  setState(() => _period = StatisticsPeriod.last6Months);
+                  _loadData();
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _periodButton({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? Colors.white
+                : Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? AppColors.navy : Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKpiGrid(StatisticsData d) {
+    final variation = d.variationVsPreviousMonth;
+    String? deltaLabel;
+    Color deltaColor = AppColors.textSecondary;
+    if (d.period == StatisticsPeriod.month && variation != null) {
+      final sign = variation >= 0 ? '+' : '';
+      deltaLabel = '$sign${variation.toStringAsFixed(0)}% vs mois préc.';
+      deltaColor = variation > 0 ? AppColors.expense : AppColors.success;
+    }
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _kpiCard(
+                title: 'Total dépensé',
+                value: formatMad(d.totalDepenses),
+                subtitle: deltaLabel,
+                subtitleColor: deltaColor,
+                icon: Icons.account_balance_wallet_rounded,
+                iconColor: AppColors.navy,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _kpiCard(
+                title: 'Transactions',
+                value: '${d.expenseCount}',
+                subtitle: d.period == StatisticsPeriod.month
+                    ? monthLabel(d.selectedMonth)
+                    : 'Sur 6 mois',
+                icon: Icons.receipt_long_rounded,
+                iconColor: AppColors.cyan,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _kpiCard(
+                title: 'Dépense moyenne',
+                value: formatMad(d.averageExpense),
+                icon: Icons.analytics_outlined,
+                iconColor: AppColors.electricBlue,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _kpiCard(
+                title: 'Plus grosse dépense',
+                value: formatMad(d.maxExpense),
+                icon: Icons.trending_up_rounded,
+                iconColor: AppColors.warning,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _kpiCard({
+    required String title,
+    required String value,
+    String? subtitle,
+    Color subtitleColor = AppColors.textSecondary,
+    required IconData icon,
+    required Color iconColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: iconColor, size: 18),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            value,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: TextStyle(
+                color: subtitleColor,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: const Column(
+        children: [
+          Icon(
+            Icons.pie_chart_outline_rounded,
+            color: AppColors.cyan,
+            size: 44,
+          ),
+          SizedBox(height: 10),
+          Text(
+            'Aucune dépense sur cette période',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
+          ),
+          SizedBox(height: 4),
+          Text(
+            'Ajoutez des dépenses ou sélectionnez un autre mois.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryPieCard(StatisticsData d) {
+    final stats = d.categoryStats;
+    final touched = _touchedPieIndex >= 0 && _touchedPieIndex < stats.length
+        ? stats[_touchedPieIndex]
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Répartition par catégorie',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 210,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                PieChart(
+                  PieChartData(
+                    sectionsSpace: 2,
+                    centerSpaceRadius: 52,
+                    pieTouchData: PieTouchData(
+                      touchCallback: (event, response) {
+                        if (!event.isInterestedForInteractions ||
+                            response == null ||
+                            response.touchedSection == null) {
+                          if (_touchedPieIndex != -1) {
+                            setState(() => _touchedPieIndex = -1);
+                          }
+                          return;
+                        }
+                        setState(() {
+                          _touchedPieIndex =
+                              response.touchedSection!.touchedSectionIndex;
+                        });
+                      },
+                    ),
+                    sections: List.generate(stats.length, (i) {
+                      final s = stats[i];
+                      final isTouched = i == _touchedPieIndex;
+                      final color = AppColors.fromHex(s.couleur);
+                      return PieChartSectionData(
+                        value: s.total,
+                        color: color,
+                        radius: isTouched ? 54 : 46,
+                        title: s.percentage >= 8
+                            ? '${s.percentage.toStringAsFixed(0)}%'
+                            : '',
+                        titleStyle: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      touched?.nomCategorie ?? 'Total',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      formatMad(touched?.total ?? d.totalDepenses),
+                      style: const TextStyle(
+                        color: AppColors.navy,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryBreakdownCard(StatisticsData d) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Détail par catégorie',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...d.categoryStats.map((stat) {
+            final color = AppColors.fromHex(stat.couleur);
+            final ratio = (stat.percentage / 100).clamp(0.0, 1.0);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: color.withValues(alpha: 0.14),
+                        child: Icon(
+                          iconFromName(stat.icone),
+                          color: color,
+                          size: 18,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              stat.nomCategorie,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              '${stat.count} dépense(s)',
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            formatMad(stat.total),
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            '${stat.percentage.toStringAsFixed(1)}%',
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: ratio,
+                      minHeight: 7,
+                      backgroundColor: AppColors.border,
+                      valueColor: AlwaysStoppedAnimation(color),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMonthlyTrendCard(StatisticsData d) {
+    final points = d.monthlyTrend;
+    double maxY = 100;
+    for (final p in points) {
+      maxY = math.max(maxY, p.totalDepenses);
+      if (p.budgetLimite != null) {
+        maxY = math.max(maxY, p.budgetLimite!);
+      }
+    }
+    maxY *= 1.2;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Évolution sur 6 mois',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Dépenses réelles (bleu) vs budget mensuel (vert)',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 200,
+            child: BarChart(
+              BarChartData(
+                maxY: maxY,
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  getDrawingHorizontalLine: (_) =>
+                      const FlLine(color: AppColors.border, strokeWidth: 1),
+                ),
+                borderData: FlBorderData(show: false),
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 44,
+                      getTitlesWidget: (value, meta) => SideTitleWidget(
+                        meta: meta,
+                        child: Text(
+                          value.toInt().toString(),
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      getTitlesWidget: (value, meta) {
+                        final idx = value.toInt();
+                        if (idx < 0 || idx >= points.length) {
+                          return const SizedBox.shrink();
+                        }
+                        return SideTitleWidget(
+                          meta: meta,
+                          child: Text(
+                            _shortMonth(points[idx].mois),
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                barGroups: List.generate(points.length, (i) {
+                  final p = points[i];
+                  return BarChartGroupData(
+                    x: i,
+                    barsSpace: 4,
+                    barRods: [
+                      BarChartRodData(
+                        toY: p.totalDepenses,
+                        width: 12,
+                        color: AppColors.electricBlue,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(5),
+                        ),
+                      ),
+                      if (p.budgetLimite != null)
+                        BarChartRodData(
+                          toY: p.budgetLimite!,
+                          width: 12,
+                          color: AppColors.emerald.withValues(alpha: 0.75),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(5),
+                          ),
+                        ),
+                    ],
+                  );
+                }),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDailySpendingCard(StatisticsData d) {
+    final points = d.dailySpending;
+    double maxY = 50;
+    for (final p in points) {
+      maxY = math.max(maxY, p.total);
+    }
+    maxY *= 1.2;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Dépenses par jour · ${monthLabel(d.selectedMonth)}',
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 180,
+            child: BarChart(
+              BarChartData(
+                maxY: maxY,
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  getDrawingHorizontalLine: (_) =>
+                      const FlLine(color: AppColors.border, strokeWidth: 1),
+                ),
+                borderData: FlBorderData(show: false),
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 42,
+                      getTitlesWidget: (value, meta) => SideTitleWidget(
+                        meta: meta,
+                        child: Text(
+                          value.toInt().toString(),
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      getTitlesWidget: (value, meta) {
+                        final idx = value.toInt();
+                        if (idx < 0 || idx >= points.length) {
+                          return const SizedBox.shrink();
+                        }
+                        return SideTitleWidget(
+                          meta: meta,
+                          child: Text(
+                            '${points[idx].day}',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                barGroups: List.generate(points.length, (i) {
+                  return BarChartGroupData(
+                    x: i,
+                    barRods: [
+                      BarChartRodData(
+                        toY: points[i].total,
+                        width: 14,
+                        color: AppColors.cyan,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(5),
+                        ),
+                      ),
+                    ],
+                  );
+                }),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\utils\app_colors.dart =====
+import 'package:flutter/material.dart';
+
+/// Charte graphique SmartExpense AI (identique pour les 4 membres).
+class AppColors {
+  AppColors._();
+
+  // Couleurs principales
+  static const Color navy = Color(0xFF061B49);
+  static const Color emerald = Color(0xFF00CFA5);
+  static const Color cyan = Color(0xFF08B9D5);
+  static const Color electricBlue = Color(0xFF2878F0);
+  static const Color white = Color(0xFFFFFFFF);
+
+  // Couleurs complémentaires
+  static const Color background = Color(0xFFF5F7FB);
+  static const Color textPrimary = Color(0xFF172B4D);
+  static const Color textSecondary = Color(0xFF718096);
+  static const Color border = Color(0xFFE5EAF2);
+  static const Color expense = Color(0xFFF45B69);
+  static const Color warning = Color(0xFFF5A623);
+  static const Color success = Color(0xFF16A675);
+
+  // Dégradés
+  static const LinearGradient mainGradient = LinearGradient(
+    colors: [navy, emerald],
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+  );
+  static const LinearGradient aiGradient = LinearGradient(
+    colors: [electricBlue, cyan],
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+  );
+  static const LinearGradient financeGradient = LinearGradient(
+    colors: [Color(0xFF00A982), Color(0xFF00E0A8)],
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+  );
+
+  /// Convertit "#2878F0" (stocké dans la table categories) en Color.
+  static Color fromHex(String? hex, {Color fallback = textSecondary}) {
+    if (hex == null || hex.isEmpty) return fallback;
+    final clean = hex.replaceAll('#', '');
+    final value = int.tryParse('FF$clean', radix: 16);
+    return value == null ? fallback : Color(value);
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\utils\category_icons.dart =====
+import 'package:flutter/material.dart';
+
+/// La colonne `icone` de la table categories contient un NOM (texte).
+/// Cette fonction le transforme en vraie icône Flutter.
+IconData iconFromName(String? name) {
+  switch (name) {
+    case 'directions_bus':
+    case 'directions_bus_rounded':
+      return Icons.directions_bus_rounded;
+    case 'restaurant':
+    case 'restaurant_rounded':
+      return Icons.restaurant_rounded;
+    case 'school':
+    case 'school_rounded':
+      return Icons.school_rounded;
+    case 'home':
+    case 'home_rounded':
+      return Icons.home_rounded;
+    case 'medical_services':
+    case 'medical_services_rounded':
+      return Icons.medical_services_rounded;
+    case 'sports_esports':
+    case 'sports_esports_rounded':
+      return Icons.sports_esports_rounded;
+    case 'shopping_bag':
+      return Icons.shopping_bag_rounded;
+    case 'receipt_long':
+      return Icons.receipt_long_rounded;
+    case 'flight':
+      return Icons.flight_rounded;
+    case 'subscriptions':
+      return Icons.subscriptions_rounded;
+    case 'spa':
+      return Icons.spa_rounded;
+    case 'family_restroom':
+      return Icons.family_restroom_rounded;  
+    default:
+      return Icons.category_rounded;
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\utils\format.dart =====
+/// 1500 -> "1 500 MAD" ; 25.5 -> "25,50 MAD" (décimales seulement si nécessaire).
+String formatMad(double v) {
+  final negative = v < 0;
+  final abs = v.abs();
+  final hasDecimals = abs.truncateToDouble() != abs;
+  final parts = abs.toStringAsFixed(hasDecimals ? 2 : 0).split('.');
+  final entier = parts[0].replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+$)'),
+    (m) => '${m[1]} ',
+  );
+  final dec = parts.length > 1 ? ',${parts[1]}' : '';
+  return '${negative ? '-' : ''}$entier$dec MAD';
+}
+
+/// "2026-12-09" -> "09/12/2026"
+String formatDate(String iso) {
+  final p = iso.split('-');
+  if (p.length != 3) return iso;
+  return '${p[2]}/${p[1]}/${p[0]}';
+}
+
+const List<String> _moisFr = [
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre',
+];
+
+/// "2026-12" -> "Décembre 2026"
+String monthLabel(String mois) {
+  final p = mois.split('-');
+  if (p.length != 2) return mois;
+  final m = int.tryParse(p[1]) ?? 1;
+  return '${_moisFr[(m - 1).clamp(0, 11)]} ${p[0]}';
+}
+
+/// DateTime -> "14/12" (jour/mois, pour afficher une semaine)
+String formatDayMonth(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\widgets\app_bottom_bar.dart =====
+import 'package:flutter/material.dart';
+
+import '../utils/app_colors.dart';
+
+/// Barre de navigation du bas : Accueil, Dépenses, [+], Stats, Paramètres.
+/// Elle ne connaît AUCUN écran : elle prévient seulement MainScreen
+/// qu'on a touché un bouton (callbacks, séance 6).
+class AppBottomBar extends StatelessWidget {
+  final int currentIndex; // 0 Accueil, 1 Dépenses, 2 Stats, 3 Paramètres
+  final ValueChanged<int> onTap;
+  final VoidCallback onAdd;
+
+  const AppBottomBar({
+    super.key,
+    required this.currentIndex,
+    required this.onTap,
+    required this.onAdd,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x1A061B49),
+            blurRadius: 12,
+            offset: Offset(0, -3),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 64,
+          child: Row(
+            children: [
+              item(0, Icons.home, 'Accueil'),
+              item(1, Icons.receipt_long, 'Dépenses'),
+              // Bouton + au centre (ouvre le formulaire, ne change pas d'onglet)
+              GestureDetector(
+                onTap: onAdd,
+                child: Container(
+                  width: 52,
+                  height: 52,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: const BoxDecoration(
+                    gradient: AppColors.financeGradient,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.add, color: Colors.white, size: 30),
+                ),
+              ),
+              item(2, Icons.bar_chart, 'Stats'),
+              item(3, Icons.settings, 'Paramètres'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget item(int index, IconData icon, String label) {
+    final selected = currentIndex == index;
+    final color = selected ? AppColors.navy : AppColors.textSecondary;
+    return Expanded(
+      child: InkWell(
+        onTap: () => onTap(index),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\widgets\budget_card.dart =====
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+
+import '../services/budget_service.dart';
+import '../utils/app_colors.dart';
+import '../utils/format.dart';
+import 'gradient_button.dart';
+
+/// Couleur de l'état du budget : vert (ok), orange (>= 80 %), rouge (dépassé).
+Color budgetStatusColor(DashboardData d) {
+  if (d.depasse) return AppColors.expense;
+  if (d.proche) return AppColors.warning;
+  return AppColors.emerald;
+}
+
+/// Carte « Budget mensuel ».
+/// StatefulWidget car la carte a un état local : `hidden` (montants floutés ou non).
+class BudgetCard extends StatefulWidget {
+  final DashboardData data;
+  final VoidCallback onEdit;
+
+  const BudgetCard({super.key, required this.data, required this.onEdit});
+
+  @override
+  State<BudgetCard> createState() => _BudgetCardState();
+}
+
+class _BudgetCardState extends State<BudgetCard> {
+  bool hidden = false; // false = montants visibles, true = floutés
+
+  /// Floute le widget reçu seulement si hidden == true.
+  Widget blurIfHidden(Widget child) {
+    if (!hidden) return child;
+    return ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
+    final status = budgetStatusColor(data);
+
+    // Toucher la carte inverse hidden, puis setState reconstruit l'écran.
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          hidden = !hidden;
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14061B49),
+              blurRadius: 16,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            // ----- Ligne du haut : titre, budget, bouton modifier -----
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.calendar_month,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Budget mensuel · ${monthLabel(data.mois)}',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                      blurIfHidden(
+                        Text(
+                          data.hasBudget
+                              ? formatMad(data.limite)
+                              : 'Non défini',
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Modifier le budget',
+                  onPressed: widget.onEdit,
+                  icon: const Icon(Icons.edit, color: AppColors.navy),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // ----- Pas de budget : bouton pour le définir -----
+            if (!data.hasBudget) ...[
+              const Text(
+                'Définissez votre budget du mois pour suivre vos dépenses.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              GradientButton(
+                label: 'Définir mon budget',
+                icon: Icons.add,
+                onPressed: widget.onEdit,
+              ),
+            ] else
+              // ----- Budget défini : cercle + dépensé + reste -----
+              Row(
+                children: [
+                  SizedBox(
+                    width: 110,
+                    height: 110,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox.expand(
+                          child: CircularProgressIndicator(
+                            value: math.min(1.0, data.pourcentage / 100),
+                            strokeWidth: 12,
+                            backgroundColor: AppColors.border,
+                            valueColor: AlwaysStoppedAnimation(status),
+                          ),
+                        ),
+                        Text(
+                          '${data.pourcentage.toStringAsFixed(1)}%',
+                          style: TextStyle(
+                            color: status,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        legend(
+                          AppColors.electricBlue,
+                          'Dépensé',
+                          formatMad(data.totalDepenses),
+                          AppColors.textPrimary,
+                        ),
+                        const SizedBox(height: 14),
+                        legend(
+                          data.depasse ? AppColors.expense : AppColors.emerald,
+                          data.depasse ? 'Dépassement' : 'Reste estimé',
+                          formatMad(
+                            data.depasse ? -data.restant : data.restant,
+                          ),
+                          data.depasse
+                              ? AppColors.expense
+                              : AppColors.textPrimary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+
+            // ----- Petite indication pour l'utilisateur -----
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  hidden ? Icons.visibility_off : Icons.visibility,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  hidden
+                      ? 'Montants masqués · touchez pour afficher'
+                      : 'Touchez la carte pour masquer les montants',
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Une ligne « point coloré + libellé + montant » (montant flouté si hidden).
+  Widget legend(Color dot, String label, String value, Color valueColor) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          margin: const EdgeInsets.only(top: 4),
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 8),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
+            ),
+            blurIfHidden(
+              Text(
+                value,
+                style: TextStyle(
+                  color: valueColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Bandeau d'alerte visuelle (orange à 80 %, rouge si dépassé).
+class BudgetAlertBanner extends StatelessWidget {
+  final DashboardData data;
+  const BudgetAlertBanner({super.key, required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    final message = data.alerte;
+    if (message == null) return const SizedBox.shrink();
+    final color = budgetStatusColor(data);
+
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            data.depasse ? Icons.error : Icons.warning_amber_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\widgets\edit_budget_dialog.dart =====
+import 'package:flutter/material.dart';
+
+import '../services/budget_service.dart';
+import '../utils/app_colors.dart';
+import '../utils/format.dart';
+import 'gradient_button.dart';
+
+/// Paramétrage du budget mensuel (créer ou modifier).
+/// Le membre « Paramètres » peut aussi l'appeler depuis sa page.
+/// Retourne true si le budget a été enregistré.
+Future<bool> showEditBudgetDialog(
+  BuildContext context, {
+  required String mois,
+  double? current,
+}) async {
+  final controller = TextEditingController(
+    text: current == null
+        ? ''
+        : current.toStringAsFixed(
+            current.truncateToDouble() == current ? 0 : 2,
+          ),
+  );
+  final formKey = GlobalKey<FormState>();
+
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        'Budget de ${monthLabel(mois)}',
+        style: const TextStyle(
+          color: AppColors.navy,
+          fontWeight: FontWeight.bold,
+          fontSize: 18,
+        ),
+      ),
+      content: Form(
+        key: formKey,
+        child: TextFormField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Montant limite *',
+            suffixText: 'MAD',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.emerald, width: 2),
+            ),
+          ),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty)
+              return 'Le montant est obligatoire';
+            final n = double.tryParse(v.trim().replaceAll(',', '.'));
+            if (n == null) return 'Entrez un nombre valide';
+            if (n <= 0) return 'Le montant doit être strictement positif';
+            return null;
+          },
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text(
+            'Annuler',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+        ),
+        GradientButton(
+          label: 'Enregistrer',
+          icon: Icons.save,
+          onPressed: () async {
+            if (!formKey.currentState!.validate()) return;
+            final n = double.parse(controller.text.trim().replaceAll(',', '.'));
+            await BudgetService.saveBudget(mois, n);
+            if (ctx.mounted) Navigator.pop(ctx, true);
+          },
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  return saved ?? false;
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\widgets\gradient_button.dart =====
+import 'package:flutter/material.dart';
+
+import '../utils/app_colors.dart';
+
+/// Bouton principal de l'application (dégradé navy -> emerald).
+class GradientButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+
+  const GradientButton({
+    super.key,
+    required this.label,
+    this.icon,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: AppColors.mainGradient,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+===== FILE: C:\Users\pc\Desktop\SmartExpense-AI\lib\widgets\week_card.dart =====
+import 'package:flutter/material.dart';
+
+import '../services/budget_service.dart';
+import '../utils/app_colors.dart';
+import '../utils/format.dart';
+
+/// Carte « Cette semaine » : budget hebdomadaire (estimation).
+/// StatelessWidget : elle affiche seulement les données reçues (séance 6).
+class WeekCard extends StatelessWidget {
+  final DashboardData data;
+
+  const WeekCard({super.key, required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    // Sans budget mensuel, on ne peut pas estimer la semaine : on cache la carte.
+    if (!data.hasBudget) return const SizedBox.shrink();
+
+    // Dates de la semaine affichée : du lundi au dimanche.
+    final lundi = BudgetService.debutSemaine();
+    final dimanche = DateTime(lundi.year, lundi.month, lundi.day + 6);
+
+    // Même logique de couleurs que la carte du budget mensuel.
+    Color color = AppColors.emerald;
+    if (data.depasseSemaine) {
+      color = AppColors.expense;
+    } else if (data.pourcentageSemaine >= 80) {
+      color = AppColors.warning;
+    }
+
+    // Barre de progression : valeur entre 0.0 et 1.0.
+    double progression = data.pourcentageSemaine / 100;
+    if (progression > 1) progression = 1;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.date_range, color: AppColors.navy),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Cette semaine',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'du ${formatDayMonth(lundi)} au ${formatDayMonth(dimanche)}',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '${data.pourcentageSemaine.toStringAsFixed(0)}%',
+                style: TextStyle(color: color, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progression,
+              minHeight: 10,
+              backgroundColor: AppColors.border,
+              valueColor: AlwaysStoppedAnimation(color),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${formatMad(data.totalSemaine)} dépensés sur '
+            '${formatMad(data.limiteSemaine)}',
+            style: const TextStyle(color: AppColors.textPrimary),
+          ),
+
+          // Report : la semaine dernière a dépassé -> le plafond est réduit.
+          if (data.reportSemaine > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Plafond réduit de ${formatMad(data.reportSemaine)} '
+              '(dépassement de la semaine dernière)',
+              style: const TextStyle(color: AppColors.warning, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 6),
+
+          // Dépassé -> message rouge. Sinon -> ce qu'il reste.
+          if (data.depasseSemaine)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.expense.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.expense.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error, color: AppColors.expense),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Vous avez dépassé votre budget de cette semaine de '
+                      '${formatMad(-data.restantSemaine)} !',
+                      style: const TextStyle(
+                        color: AppColors.expense,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Text(
+              'Reste ${formatMad(data.restantSemaine)} cette semaine',
+              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            ),
+        ],
+      ),
+    );
+  }
+}
+

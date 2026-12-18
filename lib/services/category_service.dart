@@ -74,20 +74,18 @@ class CategoryService {
       throw ArgumentError('Le nom de catégorie est obligatoire.');
     }
 
-    final id = await db.insert(
-      'categories',
-      {
-        'nom_categorie': name,
-        'icone': icone ?? 'category',
-        'couleur': couleur ?? '#718096',
-        'active': 1,
-      },
-      conflictAlgorithm: ConflictAlgorithm.abort,
-    );
+    final id = await db.insert('categories', {
+      'nom_categorie': name,
+      'icone': icone ?? 'category',
+      'couleur': couleur ?? '#718096',
+      'active': 1,
+    }, conflictAlgorithm: ConflictAlgorithm.abort);
 
     DatabaseHelper.notifyChange();
     return id;
   }
+
+  /// Modifier une catégorie existante.
 
   /// Modifier une catégorie existante.
   Future<int> updateCategory({
@@ -103,13 +101,20 @@ class CategoryService {
       throw ArgumentError('Le nom de catégorie est obligatoire.');
     }
 
+    // Ne modifier les champs facultatifs que s'ils sont fournis.
+    final values = <String, Object?>{'nom_categorie': name};
+
+    if (icone != null) {
+      values['icone'] = icone;
+    }
+
+    if (couleur != null) {
+      values['couleur'] = couleur;
+    }
+
     final count = await db.update(
       'categories',
-      {
-        'nom_categorie': name,
-        'icone': ?icone,
-        'couleur': ?couleur,
-      },
+      values,
       where: 'id_categorie = ?',
       whereArgs: [idCategorie],
       conflictAlgorithm: ConflictAlgorithm.abort,
@@ -118,6 +123,7 @@ class CategoryService {
     if (count > 0) {
       DatabaseHelper.notifyChange();
     }
+
     return count;
   }
 
@@ -135,7 +141,9 @@ class CategoryService {
       );
       if (rows.isNotEmpty &&
           (rows.first['nom_categorie'] as String).toLowerCase() == 'autres') {
-        throw ArgumentError('La catégorie "Autres" ne peut pas être désactivée.');
+        throw ArgumentError(
+          'La catégorie "Autres" ne peut pas être désactivée.',
+        );
       }
     }
 
@@ -171,6 +179,7 @@ class CategoryService {
       SELECT r.id_regle,
              r.mot_cle,
              r.id_categorie,
+             r.origine,
              c.nom_categorie,
              c.icone,
              c.couleur,
@@ -191,13 +200,17 @@ class CategoryService {
       throw ArgumentError('Le mot-clé ne peut pas être vide.');
     }
 
-    final id = await db.insert(
-      'regles_categorisation',
-      {
-        'mot_cle': keyword,
-        'id_categorie': rule.idCategorie,
-      },
-      conflictAlgorithm: ConflictAlgorithm.abort,
+    final id = await db.insert('regles_categorisation', {
+      'mot_cle': keyword,
+      'id_categorie': rule.idCategorie,
+      'origine': 'utilisateur',
+    }, conflictAlgorithm: ConflictAlgorithm.abort);
+
+    // Une règle recréée volontairement n'est plus considérée comme supprimée.
+    await db.delete(
+      'regles_supprimees',
+      where: 'mot_cle = ?',
+      whereArgs: [keyword],
     );
 
     DatabaseHelper.notifyChange();
@@ -211,76 +224,173 @@ class CategoryService {
     }
 
     final keyword = rule.motCle.trim().toLowerCase();
+
     if (keyword.isEmpty) {
       throw ArgumentError('Le mot-clé ne peut pas être vide.');
     }
 
     final db = await _helper.database;
-    final count = await db.update(
-      'regles_categorisation',
-      {
-        'mot_cle': keyword,
-        'id_categorie': rule.idCategorie,
-      },
-      where: 'id_regle = ?',
-      whereArgs: [rule.idRegle],
-      conflictAlgorithm: ConflictAlgorithm.abort,
-    );
 
-    if (count > 0) {
-      DatabaseHelper.notifyChange();
-    }
-    return count;
+    return db.transaction((txn) async {
+      final existing = await txn.query(
+        'regles_categorisation',
+        columns: ['mot_cle', 'origine'],
+        where: 'id_regle = ?',
+        whereArgs: [rule.idRegle],
+        limit: 1,
+      );
+
+      if (existing.isEmpty) return 0;
+
+      final oldKeyword = existing.first['mot_cle'] as String;
+      final oldOrigin = existing.first['origine'] as String;
+
+      if (oldOrigin == 'defaut' && oldKeyword != keyword) {
+        await txn.insert('regles_supprimees', {
+          'mot_cle': oldKeyword,
+          'date_suppression': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+
+      final count = await txn.update(
+        'regles_categorisation',
+        {
+          'mot_cle': keyword,
+          'id_categorie': rule.idCategorie,
+          'origine': 'utilisateur',
+        },
+        where: 'id_regle = ?',
+        whereArgs: [rule.idRegle],
+        conflictAlgorithm: ConflictAlgorithm.abort,
+      );
+
+      await txn.delete(
+        'regles_supprimees',
+        where: 'mot_cle = ?',
+        whereArgs: [keyword],
+      );
+
+      if (count > 0) DatabaseHelper.notifyChange();
+      return count;
+    });
   }
 
   /// Supprimer une règle.
   Future<int> deleteRule(int idRegle) async {
     final db = await _helper.database;
 
-    final count = await db.delete(
-      'regles_categorisation',
-      where: 'id_regle = ?',
-      whereArgs: [idRegle],
-    );
-
-    if (count > 0) {
-      DatabaseHelper.notifyChange();
-    }
-    return count;
-  }
-
-  /// Ajouter les règles initiales qui ne sont pas encore présentes.
-  Future<void> initializeDefaultRules() async {
-    final db = await _helper.database;
-    bool changed = false;
-
-    for (final rule in initialCategoryRules) {
-      final categories = await db.query(
-        'categories',
-        columns: ['id_categorie'],
-        where: 'nom_categorie = ? AND active = ?',
-        whereArgs: [rule['categorie'], 1],
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'regles_categorisation',
+        columns: ['mot_cle', 'origine'],
+        where: 'id_regle = ?',
+        whereArgs: [idRegle],
         limit: 1,
       );
 
-      if (categories.isEmpty) continue;
+      if (rows.isEmpty) return 0;
 
-      final idCategorie = categories.first['id_categorie'] as int;
+      final keyword = rows.first['mot_cle'] as String;
+      final origin = rows.first['origine'] as String;
 
-      final id = await db.insert(
+      if (origin == 'defaut') {
+        await txn.insert('regles_supprimees', {
+          'mot_cle': keyword,
+          'date_suppression': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+
+      final count = await txn.delete(
         'regles_categorisation',
-        {
-          'mot_cle': rule['mot_cle']!,
-          'id_categorie': idCategorie,
-        },
-        conflictAlgorithm: ConflictAlgorithm.ignore,
+        where: 'id_regle = ?',
+        whereArgs: [idRegle],
       );
+
+      if (count > 0) DatabaseHelper.notifyChange();
+      return count;
+    });
+  }
+
+  /// Ajouter les règles initiales qui ne sont pas encore présentes.
+
+  Future<void> initializeDefaultRules() async {
+    final db = await _helper.database;
+
+    final categories = await db.query(
+      'categories',
+      columns: ['id_categorie', 'nom_categorie'],
+      where: 'active = ?',
+      whereArgs: [1],
+    );
+
+    final categoryIds = <String, int>{
+      for (final category in categories)
+        category['nom_categorie'] as String: category['id_categorie'] as int,
+    };
+
+    bool changed = false;
+
+    for (final rule in initialCategoryRules) {
+      final keyword = rule['mot_cle']!.trim().toLowerCase();
+      final categoryName = rule['categorie']!;
+      final categoryId = categoryIds[categoryName];
+
+      if (keyword.isEmpty || categoryId == null) continue;
+
+      final deleted = await db.query(
+        'regles_supprimees',
+        columns: ['id_suppression'],
+        where: 'mot_cle = ?',
+        whereArgs: [keyword],
+        limit: 1,
+      );
+
+      if (deleted.isNotEmpty) continue;
+
+      final id = await db.insert('regles_categorisation', {
+        'mot_cle': keyword,
+        'id_categorie': categoryId,
+        'origine': 'defaut',
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
       if (id > 0) changed = true;
     }
 
-    if (changed) {
-      DatabaseHelper.notifyChange();
-    }
+    if (changed) DatabaseHelper.notifyChange();
   }
+
+  /// Restaurer explicitement les règles par défaut supprimées.
+Future<void> restoreDefaultRules() async {
+  final db = await _helper.database;
+
+  await db.transaction((txn) async {
+    await txn.delete('regles_supprimees');
+  });
+
+  await initializeDefaultRules();
+}
+
+/// Apprendre une règle à partir d'une correction manuelle.
+Future<void> learnFromCorrection({
+  required String description,
+  required int idCategorie,
+}) async {
+  final db = await _helper.database;
+  final keyword = description.trim().toLowerCase();
+
+  if (keyword.length < 2) return;
+
+  await db.insert(
+    'regles_categorisation',
+    {
+      'mot_cle': keyword,
+      'id_categorie': idCategorie,
+      'origine': 'apprentissage',
+    },
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
+
+  DatabaseHelper.notifyChange();
+}
+
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../utils/app_colors.dart';
 
 /// Barre de navigation du bas : Accueil, Dépenses, [+], Stats, Paramètres.
@@ -22,7 +23,11 @@ class AppBottomBar extends StatelessWidget {
       decoration: const BoxDecoration(
         color: AppColors.white,
         boxShadow: [
-          BoxShadow(color: Color(0x1A061B49), blurRadius: 12, offset: Offset(0, -3)),
+          BoxShadow(
+            color: Color(0x1A061B49),
+            blurRadius: 12,
+            offset: Offset(0, -3),
+          ),
         ],
       ),
       child: SafeArea(
@@ -67,11 +72,14 @@ class AppBottomBar extends StatelessWidget {
           children: [
             Icon(icon, color: color),
             const SizedBox(height: 2),
-            Text(label,
-                style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
           ],
         ),
       ),

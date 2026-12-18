@@ -28,6 +28,12 @@ IconData iconFromName(String? name) {
       return Icons.receipt_long_rounded;
     case 'flight':
       return Icons.flight_rounded;
+    case 'subscriptions':
+      return Icons.subscriptions_rounded;
+    case 'spa':
+      return Icons.spa_rounded;
+    case 'family_restroom':
+      return Icons.family_restroom_rounded;  
     default:
       return Icons.category_rounded;
   }

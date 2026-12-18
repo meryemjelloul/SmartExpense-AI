@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../services/budget_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/format.dart';
@@ -8,14 +9,16 @@ import 'gradient_button.dart';
 /// Le membre « Paramètres » peut aussi l'appeler depuis sa page.
 /// Retourne true si le budget a été enregistré.
 Future<bool> showEditBudgetDialog(
-    BuildContext context, {
-      required String mois,
-      double? current,
-    }) async {
+  BuildContext context, {
+  required String mois,
+  double? current,
+}) async {
   final controller = TextEditingController(
     text: current == null
         ? ''
-        : current.toStringAsFixed(current.truncateToDouble() == current ? 0 : 2),
+        : current.toStringAsFixed(
+            current.truncateToDouble() == current ? 0 : 2,
+          ),
   );
   final formKey = GlobalKey<FormState>();
 
@@ -24,9 +27,14 @@ Future<bool> showEditBudgetDialog(
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text('Budget de ${monthLabel(mois)}',
-          style: const TextStyle(
-              color: AppColors.navy, fontWeight: FontWeight.bold, fontSize: 18)),
+      title: Text(
+        'Budget de ${monthLabel(mois)}',
+        style: const TextStyle(
+          color: AppColors.navy,
+          fontWeight: FontWeight.bold,
+          fontSize: 18,
+        ),
+      ),
       content: Form(
         key: formKey,
         child: TextFormField(
@@ -46,7 +54,9 @@ Future<bool> showEditBudgetDialog(
             ),
           ),
           validator: (v) {
-            if (v == null || v.trim().isEmpty) return 'Le montant est obligatoire';
+            if (v == null || v.trim().isEmpty){
+              return 'Le montant est obligatoire';
+            }
             final n = double.tryParse(v.trim().replaceAll(',', '.'));
             if (n == null) return 'Entrez un nombre valide';
             if (n <= 0) return 'Le montant doit être strictement positif';
@@ -58,8 +68,10 @@ Future<bool> showEditBudgetDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Annuler',
-              style: TextStyle(color: AppColors.textSecondary)),
+          child: const Text(
+            'Annuler',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
         ),
         GradientButton(
           label: 'Enregistrer',

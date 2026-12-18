@@ -22,17 +22,20 @@ class _CategoriesManagementScreenState
   bool _isLoading = true;
 
   static const List<String> _availableIcons = [
-    'directions_bus',
-    'restaurant',
-    'school',
-    'home',
-    'medical_services',
-    'sports_esports',
-    'shopping_bag',
-    'receipt_long',
-    'flight',
-    'category',
-  ];
+  'directions_bus',
+  'restaurant',
+  'school',
+  'home',
+  'medical_services',
+  'sports_esports',
+  'shopping_bag',
+  'receipt_long',
+  'subscriptions',
+  'spa',
+  'family_restroom',
+  'flight',
+  'category',
+];
 
   static const List<String> _availableColors = [
     '#2878F0',
@@ -137,7 +140,8 @@ class _CategoriesManagementScreenState
                       final selected = selectedIcon == iconName;
                       final color = AppColors.fromHex(selectedColor);
                       return InkWell(
-                        onTap: () => setDialogState(() => selectedIcon = iconName),
+                        onTap: () =>
+                            setDialogState(() => selectedIcon = iconName),
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
                           width: 40,
@@ -186,13 +190,18 @@ class _CategoriesManagementScreenState
                             color: color,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: selected ? AppColors.navy : Colors.transparent,
+                              color: selected
+                                  ? AppColors.navy
+                                  : Colors.transparent,
                               width: 3,
                             ),
                           ),
                           child: selected
-                              ? const Icon(Icons.check,
-                                  color: Colors.white, size: 16)
+                              ? const Icon(
+                                  Icons.check,
+                                  color: Colors.white,
+                                  size: 16,
+                                )
                               : null,
                         ),
                       );

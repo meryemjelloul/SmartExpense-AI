@@ -160,10 +160,12 @@ class StatisticsService {
     final summary = summaryRows.first;
     final totalDepenses = (summary['total'] as num).toDouble();
     final expenseCount = (summary['cnt'] as num).toInt();
-    final averageExpense =
-        expenseCount > 0 ? (summary['avg_val'] as num).toDouble() : 0.0;
-    final maxExpense =
-        expenseCount > 0 ? (summary['max_val'] as num).toDouble() : 0.0;
+    final averageExpense = expenseCount > 0
+        ? (summary['avg_val'] as num).toDouble()
+        : 0.0;
+    final maxExpense = expenseCount > 0
+        ? (summary['max_val'] as num).toDouble()
+        : 0.0;
 
     // Répartition par catégorie.
     final categoryRows = await db.rawQuery(
@@ -241,17 +243,14 @@ class StatisticsService {
 
     // Dépenses journalières pour le mois sélectionné.
     final monthBounds = _monthBounds(mois);
-    final dailyRows = await db.rawQuery(
-      '''
+    final dailyRows = await db.rawQuery('''
       SELECT CAST(substr(date_depense, 9, 2) AS INTEGER) AS day,
              SUM(montant) AS total
       FROM depenses
       WHERE date_depense >= ? AND date_depense < ?
       GROUP BY day
       ORDER BY day ASC
-      ''',
-      monthBounds,
-    );
+      ''', monthBounds);
 
     final dailySpending = dailyRows
         .map(
@@ -262,10 +261,12 @@ class StatisticsService {
         )
         .toList();
 
-    final currentBudget =
-        period == StatisticsPeriod.month ? await BudgetService.getBudget(mois) : null;
-    final previousMonthTotal =
-        await BudgetService.getTotalDepenses(_shiftMonth(mois, -1));
+    final currentBudget = period == StatisticsPeriod.month
+        ? await BudgetService.getBudget(mois)
+        : null;
+    final previousMonthTotal = await BudgetService.getTotalDepenses(
+      _shiftMonth(mois, -1),
+    );
 
     return StatisticsData(
       selectedMonth: mois,

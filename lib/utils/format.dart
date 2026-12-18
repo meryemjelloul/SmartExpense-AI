@@ -4,8 +4,10 @@ String formatMad(double v) {
   final abs = v.abs();
   final hasDecimals = abs.truncateToDouble() != abs;
   final parts = abs.toStringAsFixed(hasDecimals ? 2 : 0).split('.');
-  final entier = parts[0]
-      .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]} ');
+  final entier = parts[0].replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+$)'),
+    (m) => '${m[1]} ',
+  );
   final dec = parts.length > 1 ? ',${parts[1]}' : '';
   return '${negative ? '-' : ''}$entier$dec MAD';
 }
@@ -18,8 +20,18 @@ String formatDate(String iso) {
 }
 
 const List<String> _moisFr = [
-  'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
-  'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre',
 ];
 
 /// "2026-12" -> "Décembre 2026"

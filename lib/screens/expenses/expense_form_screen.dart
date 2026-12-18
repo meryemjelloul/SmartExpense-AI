@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../models/category.dart';
 import '../../models/expense.dart';
 import '../../services/category_service.dart';
@@ -9,7 +10,6 @@ import '../../services/classification_service.dart';
 import '../../services/preferences_service.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/category_icons.dart';
-
 
 class ExpenseFormScreen extends StatefulWidget {
   final Expense? expense;
@@ -24,6 +24,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _descriptionController = TextEditingController();
   final _amountController = TextEditingController();
+
+  String? _classificationExplanation;
 
   DateTime _selectedDate = DateTime.now();
   int? _selectedCategoryId;
@@ -73,11 +75,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
       // Si une dépense existante référence une catégorie désactivée, on la conserve.
       if (widget.expense != null &&
-          !categories.any((c) => c.idCategorie == widget.expense!.idCategorie)) {
+          !categories.any(
+            (c) => c.idCategorie == widget.expense!.idCategorie,
+          )) {
         categories.add(
           Category(
             idCategorie: widget.expense!.idCategorie,
-            nomCategorie: widget.expense!.nomCategorie ??
+            nomCategorie:
+                widget.expense!.nomCategorie ??
                 'Catégorie #${widget.expense!.idCategorie}',
             icone: widget.expense!.icone,
             couleur: widget.expense!.couleur,
@@ -151,6 +156,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         if (fallbackId != null) _selectedCategoryId = fallbackId;
         _isAutoClassified = false;
         _matchedKeyword = null;
+        _classificationExplanation = null;
       });
       return;
     }
@@ -175,10 +181,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
   Future<void> _reclassifyManually() async {
     setState(() => _categoryModified = false);
-    await _classifyDescription(
-      _descriptionController.text.trim(),
-      force: true,
-    );
+    await _classifyDescription(_descriptionController.text.trim(), force: true);
   }
 
   Future<void> _selectDate() async {
@@ -260,9 +263,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   }
 
   String? _validateDate() {
-    if (DateUtils.dateOnly(_selectedDate).isAfter(
-      DateUtils.dateOnly(DateTime.now()),
-    )) {
+    if (DateUtils.dateOnly(_selectedDate)
+        .isAfter(DateUtils.dateOnly(DateTime.now()))) {
       return 'La date ne peut pas être dans le futur';
     }
     return null;
@@ -285,9 +287,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
     if (!categoryExists || _selectedCategoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Veuillez choisir une catégorie valide'),
-        ),
+        const SnackBar(content: Text('Veuillez choisir une catégorie valide')),
       );
       return;
     }
@@ -300,7 +300,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       idDepense: widget.expense?.idDepense,
       description: _descriptionController.text.trim(),
       montant: montant,
-      dateDepense: '${_selectedDate.year}-'
+      dateDepense:
+          '${_selectedDate.year}-'
           '${_selectedDate.month.toString().padLeft(2, '0')}-'
           '${_selectedDate.day.toString().padLeft(2, '0')}',
       idCategorie: _selectedCategoryId!,
@@ -379,7 +380,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                       const SizedBox(width: 13),
                       Expanded(
                         child: Text(
-                          isEditing ? 'Modifier une dépense' : 'Nouvelle dépense',
+                          isEditing
+                              ? 'Modifier une dépense'
+                              : 'Nouvelle dépense',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 22,
@@ -458,10 +461,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       prefixIcon: Icon(icon, color: cyan, size: 22),
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 19,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 19),
       errorStyle: const TextStyle(fontSize: 11),
       counterStyle: const TextStyle(color: textSecondary, fontSize: 11),
       border: OutlineInputBorder(
@@ -682,7 +682,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                isEditing ? Icons.save_rounded : Icons.add_circle_outline_rounded,
+                isEditing
+                    ? Icons.save_rounded
+                    : Icons.add_circle_outline_rounded,
                 color: Colors.white,
                 size: 23,
               ),
@@ -715,8 +717,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness:
-        isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarIconBrightness: isDark
+            ? Brightness.light
+            : Brightness.dark,
       ),
       child: Scaffold(
         backgroundColor: background,
@@ -728,13 +731,11 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 width: double.infinity,
                 decoration: const BoxDecoration(
                   color: background,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 child: SingleChildScrollView(
                   keyboardDismissBehavior:
-                  ScrollViewKeyboardDismissBehavior.onDrag,
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.fromLTRB(20, 24, 20, 30),
                   child: Form(
                     key: _formKey,
@@ -761,25 +762,26 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                             decimal: true,
                           ),
                           textInputAction: TextInputAction.done,
-                          decoration: _inputDecoration(
-                            'Ex : 25.00',
-                            Icons.account_balance_wallet_outlined,
-                          ).copyWith(
-                            suffixIcon: const Padding(
-                              padding: EdgeInsets.only(right: 15),
-                              child: Center(
-                                widthFactor: 1,
-                                child: Text(
-                                  'MAD',
-                                  style: TextStyle(
-                                    color: emerald,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
+                          decoration:
+                              _inputDecoration(
+                                'Ex : 25.00',
+                                Icons.account_balance_wallet_outlined,
+                              ).copyWith(
+                                suffixIcon: const Padding(
+                                  padding: EdgeInsets.only(right: 15),
+                                  child: Center(
+                                    widthFactor: 1,
+                                    child: Text(
+                                      'MAD',
+                                      style: TextStyle(
+                                        color: emerald,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
                           validator: _validateAmount,
                         ),
                         const SizedBox(height: 23),
