@@ -6,6 +6,16 @@ import '../models/category.dart';
 import '../models/category_rule.dart';
 import '../utils/text_normalizer.dart';
 
+/// Exception déclenchée lorsqu'un mot-clé existe déjà.
+class DuplicateRuleException implements Exception {
+  final String message;
+
+  const DuplicateRuleException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 /// Règle enrichie avec les informations de sa catégorie associée.
 class RuleDetail {
   final CategoryRule rule;
@@ -19,12 +29,12 @@ class RuleDetail {
     required this.nomCategorie,
     this.icone,
     this.couleur,
-    required this.categoryActive,
+    this.categoryActive = true,
   });
 
   factory RuleDetail.fromMap(Map<String, Object?> m) => RuleDetail(
     rule: CategoryRule.fromMap(m),
-    nomCategorie: m['nom_categorie'] as String,
+    nomCategorie: m['nom_categorie'] as String? ?? 'Catégorie inconnue',
     icone: m['icone'] as String?,
     couleur: m['couleur'] as String?,
     categoryActive: (m['active'] as int? ?? 1) == 1,
@@ -87,8 +97,6 @@ class CategoryService {
   }
 
   /// Modifier une catégorie existante.
-
-  /// Modifier une catégorie existante.
   Future<int> updateCategory({
     required int idCategorie,
     required String nom,
@@ -102,16 +110,9 @@ class CategoryService {
       throw ArgumentError('Le nom de catégorie est obligatoire.');
     }
 
-    // Ne modifier les champs facultatifs que s'ils sont fournis.
     final values = <String, Object?>{'nom_categorie': name};
-
-    if (icone != null) {
-      values['icone'] = icone;
-    }
-
-    if (couleur != null) {
-      values['couleur'] = couleur;
-    }
+    if (icone != null) values['icone'] = icone;
+    if (couleur != null) values['couleur'] = couleur;
 
     final count = await db.update(
       'categories',
@@ -233,7 +234,6 @@ class CategoryService {
       'origine': origin,
     }, conflictAlgorithm: ConflictAlgorithm.abort);
 
-    // Une règle recréée volontairement n'est plus considérée comme supprimée.
     await db.delete(
       'regles_supprimees',
       where: 'mot_cle = ?',
@@ -458,5 +458,4 @@ class CategoryService {
 
     DatabaseHelper.notifyChange();
   }
-
 }

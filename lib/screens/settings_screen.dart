@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../data/training_data.dart';
 import '../database/database_helper.dart';
-import '../ml/classification_metrics.dart';
 import '../models/budget.dart';
 import '../services/budget_service.dart';
 import '../services/category_service.dart';
 import '../services/expense_service.dart';
-import '../services/learning_service.dart';
 import '../services/preferences_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/format.dart';
@@ -16,8 +13,8 @@ import '../widgets/edit_budget_dialog.dart';
 import 'settings/categories_management_screen.dart';
 import 'settings/rules_management_screen.dart';
 
-/// Écran Paramètres : gestion des catégories, règles IA, évaluation ML,
-/// budgets mensuels, thème clair/sombre, préférences locales et export CSV.
+/// Écran Paramètres : gestion des catégories, règles IA, budgets mensuels,
+/// thème clair/sombre, préférences locales et export CSV hors-ligne.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -119,38 +116,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _showMlEvaluation() async {
-    await LearningService.shared.train();
-    final report = ClassificationMetrics.evaluate(
-      LearningService.shared.classifier,
-      evaluationExamples,
-    );
-    if (!mounted) return;
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Évaluation Naive Bayes (local)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            report.formatSummary(),
-            style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Fermer'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _exportCsv() async {
     final csv = await _expenseService.exportExpensesToCsv();
     await Clipboard.setData(ClipboardData(text: csv));
@@ -201,6 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _addNewMonthBudget() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final now = DateTime.now();
     final controller = TextEditingController(text: BudgetService.monthKey(now));
     final picked = await showDialog<String>(
@@ -220,7 +186,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              Navigator.pop(ctx);
+            },
             child: const Text('Annuler'),
           ),
           ElevatedButton(
@@ -231,6 +200,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: () {
               final text = controller.text.trim();
               if (RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(text)) {
+                FocusManager.instance.primaryFocus?.unfocus();
                 Navigator.pop(ctx, text);
               }
             },
@@ -315,15 +285,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             );
                           },
-                        ),
-                        _divider(context),
-                        _navTile(
-                          context,
-                          icon: Icons.model_training_rounded,
-                          color: AppColors.emerald,
-                          title: 'Évaluation du modèle ML',
-                          subtitle: 'Accuracy, F1 et matrice sur corpus fictif',
-                          onTap: _showMlEvaluation,
                         ),
                         _divider(context),
                         SwitchListTile(

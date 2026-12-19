@@ -1,5 +1,6 @@
 import '../database/database_helper.dart';
 import '../models/budget.dart';
+import '../models/expense.dart';
 import '../utils/format.dart';
 
 /// Total dépensé pour une catégorie (pour « Catégories principales »).
@@ -24,12 +25,13 @@ class CategoryTotal {
   );
 }
 
-/// Tout ce dont l'écran Dashboard a besoin, déjà calculé.
+/// Données nécessaires au Dashboard (budget + top catégories + transactions récentes).
 class DashboardData {
   final String mois;
   final Budget? budget;
   final double totalDepenses;
   final List<CategoryTotal> topCategories;
+  final List<Expense> recentes;
   final double totalSemaine;
   final double totalSemainePrecedente;
 
@@ -38,6 +40,7 @@ class DashboardData {
     required this.budget,
     required this.totalDepenses,
     required this.topCategories,
+    this.recentes = const [],
     required this.totalSemaine,
     required this.totalSemainePrecedente,
   });
@@ -45,15 +48,15 @@ class DashboardData {
   bool get hasBudget => budget != null;
   double get limite => budget?.montantLimite ?? 0;
 
-  /// Reste estimé = budget mensuel - dépenses réelles (peut être négatif).
   double get restant => limite - totalDepenses;
 
   double get pourcentage =>
       hasBudget && limite > 0 ? totalDepenses / limite * 100 : 0;
+
   bool get depasse => hasBudget && totalDepenses > limite;
   bool get proche => hasBudget && !depasse && pourcentage >= 80;
 
-  // ----- Budget hebdomadaire (estimation) -----
+  // ----- Budget hebdomadaire estimé -----
   double get plafondBase => limite / 4;
 
   double get reportSemaine {
@@ -87,7 +90,7 @@ class DashboardData {
   }
 }
 
-/// Requêtes SQL partagées pour budgets et totaux mensuels.
+/// Requêtes SQL partagées du Dashboard et du budget.
 class BudgetService {
   BudgetService._();
 
@@ -145,11 +148,11 @@ class BudgetService {
     return count;
   }
 
-  /// Crée le budget du mois, ou le modifie s'il existe déjà.
   static Future<void> saveBudget(String mois, double montant) async {
     if (!montant.isFinite || montant <= 0) {
       throw ArgumentError('Le budget doit être strictement positif.');
     }
+
     final db = await DatabaseHelper.instance.database;
     final updated = await db.update(
       'budgets',
@@ -157,9 +160,11 @@ class BudgetService {
       where: 'mois = ?',
       whereArgs: [mois],
     );
+
     if (updated == 0) {
       await db.insert('budgets', {'mois': mois, 'montant_limite': montant});
     }
+
     DatabaseHelper.notifyChange();
   }
 
@@ -199,6 +204,21 @@ class BudgetService {
     return getTotalBetween(formatIsoDate(lundi), formatIsoDate(lundiSuivant));
   }
 
+  static Future<List<Expense>> getRecentExpenses({int limit = 3}) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT d.*, c.nom_categorie, c.icone, c.couleur
+      FROM depenses d
+      JOIN categories c ON c.id_categorie = d.id_categorie
+      ORDER BY d.date_depense DESC, d.id_depense DESC
+      LIMIT ?
+      ''',
+      [limit],
+    );
+    return rows.map(Expense.fromMap).toList();
+  }
+
   static Future<List<CategoryTotal>> getTopCategories(
     String mois, {
     int limit = 4,
@@ -213,7 +233,8 @@ class BudgetService {
       WHERE d.date_depense >= ? AND d.date_depense < ?
       GROUP BY c.id_categorie, c.nom_categorie
       ORDER BY total DESC
-      LIMIT ?''',
+      LIMIT ?
+      ''',
       [...b, limit],
     );
     return rows.map(CategoryTotal.fromMap).toList();
@@ -225,6 +246,7 @@ class BudgetService {
       budget: await getBudget(mois),
       totalDepenses: await getTotalDepenses(mois),
       topCategories: await getTopCategories(mois),
+      recentes: await getRecentExpenses(limit: 3),
       totalSemaine: await getTotalSemaine(),
       totalSemainePrecedente: await getTotalSemaine(semainesEnArriere: 1),
     );

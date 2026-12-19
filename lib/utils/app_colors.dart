@@ -6,6 +6,7 @@ class AppColors {
 
   // Couleurs principales
   static const Color navy = Color(0xFF061B49);
+  static const Color headerEnd = Color(0xFF0B3570);
   static const Color emerald = Color(0xFF00CFA5);
   static const Color cyan = Color(0xFF08B9D5);
   static const Color electricBlue = Color(0xFF2878F0);

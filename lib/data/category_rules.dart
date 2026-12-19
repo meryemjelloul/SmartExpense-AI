@@ -1,4 +1,3 @@
-
 /// Dictionnaire de départ : nom exact de catégorie -> mots-clés normalisés.
 /// Les expressions composées sont prioritaires sur les mots simples.
 const Map<String, List<String>> _dictionary = {
@@ -7,6 +6,7 @@ const Map<String, List<String>> _dictionary = {
     'grand taxi',
     'petit taxi',
     'bus',
+    'autobus',
     'tram',
     'tramway',
     'train',
@@ -262,9 +262,10 @@ final List<Map<String, String>> initialCategoryRules = [
       {'mot_cle': keyword, 'categorie': entry.key},
 ];
 
-/// Règles ajoutées ou corrigées lors de la migration vers la version 6.
+/// Règles ajoutées ou corrigées lors de la migration vers les versions 6/7.
 const List<String> _v6CategoriesToSync = ['Santé', 'Études', 'Famille'];
 const Set<String> _v6AddedKeywords = {
+  'autobus',
   'carte transport',
   'navette',
   'bim',
@@ -303,8 +304,3 @@ final List<Map<String, String>> v6MigrationRules = [
           _v6AddedKeywords.contains(keyword))
         {'mot_cle': keyword, 'categorie': entry.key},
 ];
-
-
-
-
-

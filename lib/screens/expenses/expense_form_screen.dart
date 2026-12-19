@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/category.dart';
-import '../../models/classification_result.dart';
 import '../../models/expense.dart';
 import '../../services/category_service.dart';
 import '../../services/classification_service.dart';

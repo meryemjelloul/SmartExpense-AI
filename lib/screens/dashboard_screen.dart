@@ -4,31 +4,45 @@ import '../database/database_helper.dart';
 import '../intelligence/anomaly_service.dart';
 import '../intelligence/prediction_service.dart';
 import '../intelligence/recommendation_service.dart';
+import '../models/expense.dart';
+import '../models/planned_expense.dart';
 import '../services/budget_service.dart';
+import '../services/planned_expense_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/category_icons.dart';
 import '../utils/format.dart';
 import '../widgets/budget_card.dart';
 import '../widgets/edit_budget_dialog.dart';
+import '../widgets/header_waves.dart';
 import '../widgets/week_card.dart';
+import 'planned_expenses/planned_expenses_screen.dart';
 
-/// Écran « Accueil » : budget du mois, total dépensé, reste estimé,
-/// prévisions locales, anomalies, recommandations et catégories principales.
+/// Écran Accueil : budget, épargne, dépenses planifiées, analyses locales et transactions récentes.
 class DashboardScreen extends StatefulWidget {
+  final VoidCallback? onSeeAllTransactions;
   final VoidCallback? onSeeAllCategories;
+  final VoidCallback? onOpenSavings;
 
-  const DashboardScreen({super.key, this.onSeeAllCategories});
+  const DashboardScreen({
+    super.key,
+    this.onSeeAllTransactions,
+    this.onSeeAllCategories,
+    this.onOpenSavings,
+  });
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  final PlannedExpenseService _plannedExpenseService = PlannedExpenseService();
   final AnomalyService _anomalyService = AnomalyService();
   final RecommendationService _recommendationService = RecommendationService();
   final PredictionService _predictionService = PredictionService();
 
   DashboardData? data;
+  List<PlannedExpense> plannedExpenses = [];
+  bool isLoadingPlannedExpenses = true;
   MonthPrediction? _prediction;
   List<ExpenseAnomaly> _anomalies = const [];
   List<RecommendationItem> _recommendations = const [];
@@ -47,21 +61,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> loadData() async {
-    final mois = BudgetService.monthKey(DateTime.now());
-    final result = await BudgetService.loadDashboard(mois);
-    final prediction = await _predictionService.predictEndOfMonth(mois);
-    final anomalies = await _anomalyService.detectAnomaliesForMonth(mois);
-    final recommendations = await _recommendationService.generateRecommendations(
-      mois,
-    );
+    try {
+      final mois = BudgetService.monthKey(DateTime.now());
+      final dashResult = await BudgetService.loadDashboard(mois);
 
-    if (!mounted) return;
-    setState(() {
-      data = result;
-      _prediction = prediction;
-      _anomalies = anomalies;
-      _recommendations = recommendations;
-    });
+      List<PlannedExpense> pending = const [];
+      try {
+        pending = await _plannedExpenseService.getPending();
+      } catch (_) {}
+
+      final prediction = await _predictionService.predictEndOfMonth(mois);
+      final anomalies = await _anomalyService.detectAnomaliesForMonth(mois);
+      final recommendations = await _recommendationService
+          .generateRecommendations(mois);
+
+      if (!mounted) return;
+      setState(() {
+        data = dashResult;
+        plannedExpenses = pending;
+        isLoadingPlannedExpenses = false;
+        _prediction = prediction;
+        _anomalies = anomalies;
+        _recommendations = recommendations;
+      });
+    } catch (e) {
+      debugPrint('Erreur chargement Dashboard : $e');
+      if (!mounted) return;
+      setState(() {
+        isLoadingPlannedExpenses = false;
+      });
+    }
+  }
+
+  List<PlannedExpense> get _expensesToRemind {
+    final today = DateUtils.dateOnly(DateTime.now());
+    return plannedExpenses.where((expense) {
+      if (expense.statut != 'a_payer') return false;
+      final notificationDate = DateTime.tryParse(
+        expense.dateNotification ?? '',
+      );
+      if (notificationDate == null) return false;
+      final reminderDay = DateUtils.dateOnly(notificationDate);
+      return !reminderDay.isAfter(today);
+    }).toList();
   }
 
   Color _bgColor(BuildContext context) {
@@ -99,6 +141,164 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : AppColors.textSecondary;
   }
 
+  void _showPlannedExpenseReminders() {
+    final reminders = _expensesToRemind;
+    if (reminders.isEmpty) return;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Row(
+            children: [
+              const Icon(
+                Icons.notifications_active_rounded,
+                color: AppColors.expense,
+                size: 25,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Dépenses à payer',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.expense.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${reminders.length}',
+                  style: const TextStyle(
+                    color: AppColors.expense,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Vous avez des paiements à effectuer.',
+                    style: TextStyle(
+                      color: _secondaryText(context),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: reminders.length,
+                    separatorBuilder: (_, _) =>
+                        Divider(color: _borderColor(context), height: 18),
+                    itemBuilder: (context, index) {
+                      final expense = reminders[index];
+                      final date = DateTime.tryParse(
+                        expense.dateNotification ?? '',
+                      );
+                      final formattedDate = date == null
+                          ? ''
+                          : '${date.day.toString().padLeft(2, '0')}/'
+                                '${date.month.toString().padLeft(2, '0')}/'
+                                '${date.year}';
+
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: AppColors.expense.withValues(alpha: 0.10),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.warning_amber_rounded,
+                              color: AppColors.expense,
+                              size: 21,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  expense.description,
+                                  style: TextStyle(
+                                    color: _primaryText(context),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  formatMad(expense.montant),
+                                  style: const TextStyle(
+                                    color: AppColors.expense,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Date du rappel : $formattedDate',
+                                  style: TextStyle(
+                                    color: _secondaryText(context),
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Fermer'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                _openPlannedExpenses();
+              },
+              child: const Text('Voir les dépenses'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = data;
@@ -128,27 +328,228 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 children: [
                   BudgetCard(
                     data: d,
-                    onEdit: () {
-                      showEditBudgetDialog(
+                    onEdit: () async {
+                      final saved = await showEditBudgetDialog(
                         context,
                         mois: d.mois,
                         current: d.budget?.montantLimite,
                       );
+                      if (!mounted) return;
+                      if (saved) await loadData();
                     },
                   ),
                   BudgetAlertBanner(data: d),
                   WeekCard(data: d),
-                  const SizedBox(height: 22),
+                  if (widget.onOpenSavings != null) ...[
+                    const SizedBox(height: 18),
+                    _buildSavingsCard(),
+                  ],
+                  const SizedBox(height: 18),
+                  _buildPlannedExpensesCard(context),
+                  const SizedBox(height: 20),
                   _buildIntelligenceSection(context),
-                  const SizedBox(height: 22),
-                  buildCategoriesTitle(context),
-                  const SizedBox(height: 10),
-                  buildCategories(context, d),
+                  const SizedBox(height: 20),
+                  buildRecent(context, d),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildSavingsCard() {
+    return InkWell(
+      onTap: widget.onOpenSavings,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
+        decoration: BoxDecoration(
+          gradient: AppColors.mainGradient,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.navy.withValues(alpha: 0.12),
+              blurRadius: 12,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Image.asset(
+              'assets/images/im_big.png',
+              width: 84,
+              height: 84,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const SizedBox(
+                width: 64,
+                height: 64,
+                child: Icon(Icons.savings_rounded, color: Colors.white, size: 42),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Mon épargne',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 5),
+                  Text(
+                    'Gérez vos objectifs et vos défis',
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlannedExpensesCard(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      decoration: BoxDecoration(
+        color: _cardColor(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _borderColor(context)),
+        boxShadow: Theme.of(context).brightness == Brightness.dark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x14061B49),
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
+                ),
+              ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'Dépenses planifiées',
+                  style: TextStyle(
+                    color: _primaryText(context),
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: _openPlannedExpenses,
+                child: const Text(
+                  'Voir tout →',
+                  style: TextStyle(
+                    color: AppColors.cyan,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (isLoadingPlannedExpenses)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: CircularProgressIndicator(color: AppColors.emerald),
+            )
+          else if (plannedExpenses.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Aucune dépense planifiée',
+                style: TextStyle(color: _secondaryText(context), fontSize: 13),
+              ),
+            )
+          else
+            ...plannedExpenses
+                .take(3)
+                .map((e) => _buildPlannedExpenseTile(context, e)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openPlannedExpenses() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PlannedExpensesScreen()),
+    );
+    if (!mounted) return;
+    await loadData();
+  }
+
+  Widget _buildPlannedExpenseTile(
+    BuildContext context,
+    PlannedExpense expense,
+  ) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _bgColor(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: AppColors.cyan.withValues(alpha: 0.12),
+            child: const Icon(Icons.event_note_rounded, color: AppColors.cyan),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  expense.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _primaryText(context),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'À payer le ${formatDate(expense.datePrevue)}',
+                  style: TextStyle(
+                    color: _secondaryText(context),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            formatMad(expense.montant),
+            style: const TextStyle(
+              color: AppColors.warning,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -396,65 +797,129 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget buildHeader(DashboardData d) {
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        MediaQuery.of(context).padding.top + 12,
-        20,
-        24,
-      ),
+      clipBehavior: Clip.antiAlias,
       decoration: const BoxDecoration(
         gradient: AppColors.mainGradient,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.account_balance_wallet,
-                color: Colors.white,
-                size: 30,
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'SmartExpense AI',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Notifications',
-                onPressed: () => showAlerts(d),
-                style: IconButton.styleFrom(backgroundColor: couleurCloche(d)),
-                icon: Icon(
-                  d.alerte == null && _anomalies.isEmpty
-                      ? Icons.notifications_none
-                      : Icons.notifications_active,
-                  color: Colors.white,
-                  size: 28,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'Bonjour 👋',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
+          const Positioned.fill(child: HeaderWaves()),
+          Positioned(
+            right: 14,
+            bottom: 12,
+            child: Image.asset(
+              'assets/images/im_wallet.png',
+              width: 96,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Gérez intelligemment vos finances !',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              MediaQuery.of(context).padding.top + 12,
+              20,
+              55,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.account_balance_wallet,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'SmartExpense AI',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'Notifications',
+                      onPressed: () {
+                        if (_expensesToRemind.isNotEmpty) {
+                          _showPlannedExpenseReminders();
+                        } else {
+                          showAlerts(d);
+                        }
+                      },
+                      style: IconButton.styleFrom(
+                        backgroundColor: couleurCloche(d),
+                      ),
+                      icon: _buildNotificationBell(d),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Bonjour 👋',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Padding(
+                  padding: EdgeInsets.only(right: 100),
+                  child: Text(
+                    'Gérez intelligemment vos finances !',
+                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildNotificationBell(DashboardData d) {
+    final hasAlerts =
+        _expensesToRemind.isNotEmpty ||
+        d.alerte != null ||
+        _anomalies.isNotEmpty;
+
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: Colors.transparent,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white70, width: 2),
+      ),
+      child: Center(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Icon(
+              Icons.notifications_none_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
+            if (hasAlerts)
+              Positioned(
+                right: -2,
+                top: -2,
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: const BoxDecoration(
+                    color: AppColors.navy,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -468,9 +933,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void showAlerts(DashboardData d) {
     final alerte = d.alerte;
     final color = alerte == null ? AppColors.emerald : budgetStatusColor(d);
-    final buffer = StringBuffer(
-      alerte ?? 'Votre budget est sous contrôle.',
-    );
+    final buffer = StringBuffer(alerte ?? 'Votre budget est sous contrôle.');
     if (_anomalies.isNotEmpty) {
       buffer.write(
         '\n\n${_anomalies.length} dépense(s) inhabituelle(s) détectée(s) ce mois-ci.',
@@ -496,10 +959,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
-        content: Text(
-          buffer.toString(),
-          style: const TextStyle(fontSize: 15),
-        ),
+        content: Text(buffer.toString(), style: const TextStyle(fontSize: 15)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -510,23 +970,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget buildCategoriesTitle(BuildContext context) {
+  Widget buildRecentTitle(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
-          'Catégories principales',
+          'Transactions récentes',
           style: TextStyle(
             color: _primaryText(context),
             fontSize: 17,
             fontWeight: FontWeight.bold,
           ),
         ),
-        if (widget.onSeeAllCategories != null)
+        if (widget.onSeeAllTransactions != null)
           GestureDetector(
-            onTap: widget.onSeeAllCategories,
+            onTap: widget.onSeeAllTransactions,
             child: const Text(
-              'Voir tout →',
+              'Voir plus →',
               style: TextStyle(
                 color: AppColors.cyan,
                 fontWeight: FontWeight.w600,
@@ -537,62 +997,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget buildCategories(BuildContext context, DashboardData d) {
-    if (d.topCategories.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: _cardColor(context),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _borderColor(context)),
-        ),
-        child: Text(
-          'Aucune dépense ce mois-ci',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: _secondaryText(context)),
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 126,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: d.topCategories.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          final c = d.topCategories[index];
-          final color = AppColors.fromHex(c.couleur);
-          return Container(
-            width: 104,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: _cardColor(context),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _borderColor(context)),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: color.withValues(alpha: 0.15),
-                  child: Icon(iconFromName(c.icone), color: color),
+  Widget buildRecent(BuildContext context, DashboardData d) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      decoration: BoxDecoration(
+        color: _cardColor(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _borderColor(context)),
+        boxShadow: Theme.of(context).brightness == Brightness.dark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x14061B49),
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
                 ),
-                const SizedBox(height: 8),
+              ],
+      ),
+      child: Column(
+        children: [
+          buildRecentTitle(context),
+          const SizedBox(height: 12),
+          if (d.recentes.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Aucune transaction',
+                style: TextStyle(color: _secondaryText(context)),
+              ),
+            )
+          else
+            ...d.recentes.map((e) => buildExpenseTile(context, e)),
+        ],
+      ),
+    );
+  }
+
+  Widget buildExpenseTile(BuildContext context, Expense e) {
+    final color = AppColors.fromHex(e.couleur);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _bgColor(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.15),
+            child: Icon(iconFromName(e.icone), color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  c.nom,
+                  e.description,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: _primaryText(context),
                     fontWeight: FontWeight.w600,
-                    fontSize: 13,
                   ),
                 ),
                 Text(
-                  formatMad(c.total),
+                  '${formatDate(e.dateDepense)} • ${e.nomCategorie ?? ''}',
                   style: TextStyle(
                     color: _secondaryText(context),
                     fontSize: 12,
@@ -600,8 +1073,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ],
             ),
-          );
-        },
+          ),
+          Text(
+            '- ${formatMad(e.montant)}',
+            style: const TextStyle(
+              color: AppColors.expense,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
       ),
     );
   }

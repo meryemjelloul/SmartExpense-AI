@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../utils/app_colors.dart';
 
-/// Barre de navigation du bas : Accueil, Dépenses, [+], Stats, Paramètres.
-/// Elle ne connaît AUCUN écran : elle prévient seulement MainScreen
-/// qu'on a touché un bouton (callbacks, séance 6).
+/// Barre de navigation principale :
+/// Accueil, Historique, Ajouter, Statistiques, Paramètres.
 class AppBottomBar extends StatelessWidget {
-  final int currentIndex; // 0 Accueil, 1 Dépenses, 2 Stats, 3 Paramètres
+  final int currentIndex;
   final ValueChanged<int> onTap;
   final VoidCallback onAdd;
 
@@ -19,10 +18,14 @@ class AppBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final barBg = isDark ? theme.colorScheme.surface : AppColors.white;
+
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.white,
-        boxShadow: [
+      decoration: BoxDecoration(
+        color: barBg,
+        boxShadow: const [
           BoxShadow(
             color: Color(0x1A061B49),
             blurRadius: 12,
@@ -33,27 +36,36 @@ class AppBottomBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 64,
+          height: 68,
           child: Row(
             children: [
-              item(0, Icons.home, 'Accueil'),
-              item(1, Icons.receipt_long, 'Dépenses'),
-              // Bouton + au centre (ouvre le formulaire, ne change pas d'onglet)
-              GestureDetector(
-                onTap: onAdd,
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: const BoxDecoration(
-                    gradient: AppColors.financeGradient,
-                    shape: BoxShape.circle,
+              _item(context, 0, Icons.home_rounded, 'Accueil'),
+              _item(context, 1, Icons.history_rounded, 'Historique'),
+
+              // Bouton central : action Ajouter.
+              Expanded(
+                child: Center(
+                  child: GestureDetector(
+                    onTap: onAdd,
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: const BoxDecoration(
+                        gradient: AppColors.financeGradient,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.add,
+                        color: Colors.white,
+                        size: 30,
+                      ),
+                    ),
                   ),
-                  child: const Icon(Icons.add, color: Colors.white, size: 30),
                 ),
               ),
-              item(2, Icons.bar_chart, 'Stats'),
-              item(3, Icons.settings, 'Paramètres'),
+
+              _item(context, 3, Icons.bar_chart_rounded, 'Statistiques'),
+              _item(context, 4, Icons.settings_rounded, 'Paramètres'),
             ],
           ),
         ),
@@ -61,22 +73,36 @@ class AppBottomBar extends StatelessWidget {
     );
   }
 
-  Widget item(int index, IconData icon, String label) {
+  Widget _item(
+    BuildContext context,
+    int index,
+    IconData icon,
+    String label,
+  ) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final selected = currentIndex == index;
-    final color = selected ? AppColors.navy : AppColors.textSecondary;
+    final selectedColor = isDark ? AppColors.emerald : AppColors.navy;
+    final unselectedColor = isDark
+        ? theme.colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+    final color = selected ? selectedColor : unselectedColor;
+
     return Expanded(
       child: InkWell(
         onTap: () => onTap(index),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: color),
-            const SizedBox(height: 2),
+            Icon(icon, color: color, size: 22),
+            const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
-                fontSize: 12,
+                fontSize: 10,
                 fontWeight: selected ? FontWeight.bold : FontWeight.normal,
               ),
             ),

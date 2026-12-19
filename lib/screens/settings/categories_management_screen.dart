@@ -22,20 +22,20 @@ class _CategoriesManagementScreenState
   bool _isLoading = true;
 
   static const List<String> _availableIcons = [
-  'directions_bus',
-  'restaurant',
-  'school',
-  'home',
-  'medical_services',
-  'sports_esports',
-  'shopping_bag',
-  'receipt_long',
-  'subscriptions',
-  'spa',
-  'family_restroom',
-  'flight',
-  'category',
-];
+    'directions_bus',
+    'restaurant',
+    'school',
+    'home',
+    'medical_services',
+    'sports_esports',
+    'shopping_bag',
+    'receipt_long',
+    'subscriptions',
+    'spa',
+    'family_restroom',
+    'flight',
+    'category',
+  ];
 
   static const List<String> _availableColors = [
     '#2878F0',
@@ -71,6 +71,7 @@ class _CategoriesManagementScreenState
   }
 
   Future<void> _openCategoryDialog({Category? existing}) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final nameController = TextEditingController(
       text: existing?.nomCategorie ?? '',
     );
@@ -88,17 +89,12 @@ class _CategoriesManagementScreenState
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
           title: Text(
             existing == null ? 'Nouvelle catégorie' : 'Modifier la catégorie',
-            style: const TextStyle(
-              color: AppColors.navy,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
           ),
           content: SingleChildScrollView(
             child: Form(
@@ -109,7 +105,6 @@ class _CategoriesManagementScreenState
                 children: [
                   TextFormField(
                     controller: nameController,
-                    autofocus: true,
                     decoration: InputDecoration(
                       labelText: 'Nom de la catégorie *',
                       border: OutlineInputBorder(
@@ -126,11 +121,7 @@ class _CategoriesManagementScreenState
                   const SizedBox(height: 16),
                   const Text(
                     'Icône',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -149,7 +140,7 @@ class _CategoriesManagementScreenState
                           decoration: BoxDecoration(
                             color: selected
                                 ? color.withValues(alpha: 0.18)
-                                : AppColors.background,
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: selected ? color : AppColors.border,
@@ -168,11 +159,7 @@ class _CategoriesManagementScreenState
                   const SizedBox(height: 16),
                   const Text(
                     'Couleur',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -213,7 +200,10 @@ class _CategoriesManagementScreenState
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                Navigator.pop(ctx, false);
+              },
               child: const Text('Annuler'),
             ),
             ElevatedButton(
@@ -226,6 +216,7 @@ class _CategoriesManagementScreenState
               ),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
+                FocusManager.instance.primaryFocus?.unfocus();
                 try {
                   if (existing == null) {
                     await _categoryService.addCategory(
@@ -283,86 +274,119 @@ class _CategoriesManagementScreenState
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = isDark
+        ? theme.scaffoldBackgroundColor
+        : AppColors.background;
+    final cardColor = isDark ? theme.colorScheme.surface : AppColors.white;
+    final borderColor = isDark
+        ? theme.colorScheme.outlineVariant
+        : AppColors.border;
+    final textPrimary = isDark
+        ? theme.colorScheme.onSurface
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? theme.colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
-        title: const Text('Catégories'),
-      ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.emerald),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-              itemCount: _categories.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final cat = _categories[index];
-                final color = AppColors.fromHex(cat.couleur);
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: color.withValues(alpha: 0.14),
-                        child: Icon(iconFromName(cat.icone), color: color),
+      backgroundColor: AppColors.headerEnd,
+      body: Column(
+        children: [
+          _buildHeader(),
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+              ),
+              child: _isLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.emerald,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cat.nomCategorie,
-                              style: TextStyle(
-                                color: cat.active
-                                    ? AppColors.textPrimary
-                                    : AppColors.textSecondary,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                decoration: cat.active
-                                    ? null
-                                    : TextDecoration.lineThrough,
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                      itemCount: _categories.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final cat = _categories[index];
+                        final color = AppColors.fromHex(cat.couleur);
+
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cardColor,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                backgroundColor: color.withValues(alpha: 0.14),
+                                child: Icon(
+                                  iconFromName(cat.icone),
+                                  color: color,
+                                ),
                               ),
-                            ),
-                            Text(
-                              cat.active ? 'Active' : 'Désactivée',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 12,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      cat.nomCategorie,
+                                      style: TextStyle(
+                                        color: cat.active
+                                            ? textPrimary
+                                            : textSecondary,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                        decoration: cat.active
+                                            ? null
+                                            : TextDecoration.lineThrough,
+                                      ),
+                                    ),
+                                    Text(
+                                      cat.active ? 'Active' : 'Désactivée',
+                                      style: TextStyle(
+                                        color: textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Modifier',
-                        onPressed: () => _openCategoryDialog(existing: cat),
-                        icon: const Icon(
-                          Icons.edit_outlined,
-                          color: AppColors.electricBlue,
-                        ),
-                      ),
-                      Switch(
-                        value: cat.active,
-                        activeThumbColor: AppColors.emerald,
-                        onChanged: (v) => _toggleActive(cat, v),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                              IconButton(
+                                tooltip: 'Modifier',
+                                onPressed: () =>
+                                    _openCategoryDialog(existing: cat),
+                                icon: const Icon(
+                                  Icons.edit_outlined,
+                                  color: AppColors.electricBlue,
+                                ),
+                              ),
+                              Switch(
+                                value: cat.active,
+                                activeThumbColor: AppColors.emerald,
+                                onChanged: (v) => _toggleActive(cat, v),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
             ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openCategoryDialog(),
         backgroundColor: AppColors.emerald,
@@ -372,6 +396,75 @@ class _CategoriesManagementScreenState
           'Nouvelle catégorie',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppColors.navy, AppColors.headerEnd],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -60,
+            top: -40,
+            child: Container(
+              width: 200,
+              height: 200,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    AppColors.emerald.withValues(alpha: 0.35),
+                    AppColors.emerald.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 22),
+              child: Row(
+                children: [
+                  const BackButton(color: AppColors.white),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.category_rounded,
+                    color: AppColors.white,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'Catégories',
+                      style: TextStyle(
+                        color: AppColors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Actualiser',
+                    onPressed: _loadCategories,
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: AppColors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

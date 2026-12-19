@@ -3,6 +3,8 @@ import '../models/classification_result.dart';
 import '../utils/text_normalizer.dart';
 import 'learning_service.dart';
 
+export '../models/classification_result.dart';
+
 const bool useMl = true;
 
 class ClassificationService {
@@ -177,7 +179,6 @@ class ClassificationService {
           .toSet();
 
       if (categoryIds.length > 1) {
-        // Conflit ambigu entre catégories de même priorité : ne pas inventer.
         return _getFallback();
       }
 
@@ -222,7 +223,8 @@ class ClassificationService {
             .toSet(),
       );
 
-      if (prediction != null && activeByName.containsKey(prediction.categoryName)) {
+      if (prediction != null &&
+          activeByName.containsKey(prediction.categoryName)) {
         final pct = (prediction.confidence * 100).round();
         final words = prediction.recognizedWords.join(', ');
         return ClassificationResult(

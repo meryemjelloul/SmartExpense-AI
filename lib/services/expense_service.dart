@@ -1,39 +1,39 @@
 import 'package:sqflite/sqflite.dart';
 
-import '../models/expense.dart';
 import '../database/database_helper.dart';
+import '../models/expense.dart';
 
 class ExpenseService {
-  // Afficher toutes les dépenses
+  // Afficher toutes les dépenses.
   Future<List<Expense>> getExpenses() async {
-    Database db = await DatabaseHelper.instance.database;
+    final Database db = await DatabaseHelper.instance.database;
 
-    List<Map<String, Object?>> result = await db.rawQuery('''
-      SELECT depenses.*, 
+    final List<Map<String, Object?>> result = await db.rawQuery('''
+      SELECT depenses.*,
              categories.nom_categorie,
              categories.icone,
              categories.couleur
       FROM depenses
       INNER JOIN categories
       ON depenses.id_categorie = categories.id_categorie
-      ORDER BY date_depense DESC
+      ORDER BY date_depense DESC, id_depense DESC
     ''');
 
     return result.map((e) => Expense.fromMap(e)).toList();
   }
 
-  // Ajouter une dépense
-  Future<void> addExpense(Expense expense) async {
-    Database db = await DatabaseHelper.instance.database;
+  // Ajouter une dépense et notifier les écrans abonnés.
+  Future<int> addExpense(Expense expense) async {
+    final db = await DatabaseHelper.instance.database;
 
-    await db.insert('depenses', expense.toMap());
-
+    final insertedId = await db.insert('depenses', expense.toMap());
     DatabaseHelper.notifyChange();
+    return insertedId;
   }
 
-  // Modifier une dépense
+  // Modifier une dépense.
   Future<void> updateExpense(Expense expense) async {
-    Database db = await DatabaseHelper.instance.database;
+    final Database db = await DatabaseHelper.instance.database;
 
     await db.update(
       'depenses',
@@ -45,9 +45,9 @@ class ExpenseService {
     DatabaseHelper.notifyChange();
   }
 
-  // Supprimer une dépense
+  // Supprimer une dépense.
   Future<void> deleteExpense(int id) async {
-    Database db = await DatabaseHelper.instance.database;
+    final Database db = await DatabaseHelper.instance.database;
 
     await db.delete('depenses', where: 'id_depense = ?', whereArgs: [id]);
 
