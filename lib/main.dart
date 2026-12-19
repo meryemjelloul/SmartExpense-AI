@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'screens/main_screen.dart';
+import 'services/preferences_service.dart';
 import 'utils/app_colors.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await PreferencesService.loadThemeMode();
 
   await SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.manual,
@@ -20,40 +23,43 @@ class SmartExpenseApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'SmartExpense AI',
-      debugShowCheckedModeBanner: false,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: PreferencesService.themeModeNotifier,
+      builder: (context, themeMode, _) {
+        return MaterialApp(
+          title: 'SmartExpense AI',
+          debugShowCheckedModeBanner: false,
+          themeMode: themeMode,
 
-      // Suivre automatiquement le thème du téléphone
-      themeMode: ThemeMode.system,
+          // Thème clair
+          theme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.light,
+            scaffoldBackgroundColor: AppColors.background,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: AppColors.navy,
+              primary: AppColors.navy,
+              secondary: AppColors.emerald,
+              brightness: Brightness.light,
+            ),
+          ),
 
-      // Thème clair
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.light,
-        scaffoldBackgroundColor: AppColors.background,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.navy,
-          primary: AppColors.navy,
-          secondary: AppColors.emerald,
-          brightness: Brightness.light,
-        ),
-      ),
+          // Thème sombre
+          darkTheme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.dark,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: AppColors.navy,
+              primary: AppColors.emerald,
+              secondary: AppColors.cyan,
+              brightness: Brightness.dark,
+            ),
+          ),
 
-      // Thème sombre
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.navy,
-          primary: AppColors.navy,
-          secondary: AppColors.emerald,
-          brightness: Brightness.dark,
-        ),
-      ),
-
-      // Écran principal avec navigation
-      home: const MainScreen(),
+          // Écran principal avec navigation
+          home: const MainScreen(),
+        );
+      },
     );
   }
 }

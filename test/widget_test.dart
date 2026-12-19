@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:smart_expense_ai/database/database_helper.dart';
 import 'package:smart_expense_ai/main.dart';
-import 'package:smart_expense_ai/services/category_service.dart';
 import 'package:smart_expense_ai/services/expense_service.dart';
+import 'package:smart_expense_ai/services/learning_service.dart';
 
 Future<void> _pumpUntilFound(
   WidgetTester tester,
@@ -28,11 +29,13 @@ void main() {
   });
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     await DatabaseHelper.instance.resetForTest(dbPath: inMemoryDatabasePath);
-    await CategoryService().initializeDefaultRules();
+    LearningService.shared.resetForTest();
   });
 
   tearDown(() async {
+    LearningService.shared.resetForTest();
     await DatabaseHelper.instance.resetForTest();
   });
 
@@ -71,15 +74,15 @@ void main() {
     );
     await tester.enterText(find.byType(TextFormField).at(1), '45.50');
 
-    // Déclencher le debounce (150ms) puis attendre le résultat SQLite.
-    await tester.pump(const Duration(milliseconds: 200));
+    // Déclencher le debounce (400ms) puis attendre le résultat SQLite.
+    await tester.pump(const Duration(milliseconds: 450));
     await _pumpUntilFound(
       tester,
-      find.text('Détectée automatiquement (mot-clé : taxi)'),
+      find.text('Règle utilisée : taxi · simulation locale'),
     );
 
     expect(
-      find.text('Détectée automatiquement (mot-clé : taxi)'),
+      find.text('Règle utilisée : taxi · simulation locale'),
       findsOneWidget,
     );
 

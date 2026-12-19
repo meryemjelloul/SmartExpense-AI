@@ -4,6 +4,7 @@ import '../data/category_rules.dart';
 import '../database/database_helper.dart';
 import '../models/category.dart';
 import '../models/category_rule.dart';
+import '../utils/text_normalizer.dart';
 
 /// Règle enrichie avec les informations de sa catégorie associée.
 class RuleDetail {
@@ -191,19 +192,45 @@ class CategoryService {
     return result.map(RuleDetail.fromMap).toList();
   }
 
-  /// Ajouter une nouvelle règle.
+  /// Normalise un mot-clé de règle de manière cohérente.
+  String normalizeKeyword(String keyword) => normalizeText(keyword);
+
+  Future<bool> _keywordExists(
+    DatabaseExecutor db,
+    String normalizedKeyword, {
+    int? excludeRuleId,
+  }) async {
+    final rows = await db.query(
+      'regles_categorisation',
+      columns: ['id_regle', 'mot_cle'],
+      where: excludeRuleId == null ? null : 'id_regle != ?',
+      whereArgs: excludeRuleId == null ? null : [excludeRuleId],
+    );
+    return rows.any(
+      (row) => normalizeKeyword(row['mot_cle'] as String) == normalizedKeyword,
+    );
+  }
+
+  /// Ajouter une nouvelle règle (empêche les doublons normalisés).
   Future<int> addRule(CategoryRule rule) async {
     final db = await _helper.database;
-    final keyword = rule.motCle.trim().toLowerCase();
+    final keyword = normalizeKeyword(rule.motCle);
 
     if (keyword.isEmpty) {
       throw ArgumentError('Le mot-clé ne peut pas être vide.');
     }
+    if (await _keywordExists(db, keyword)) {
+      throw ArgumentError('Une règle existe déjà pour "$keyword".');
+    }
+
+    final origin = rule.origine == 'apprentissage'
+        ? 'apprentissage'
+        : 'utilisateur';
 
     final id = await db.insert('regles_categorisation', {
       'mot_cle': keyword,
       'id_categorie': rule.idCategorie,
-      'origine': 'utilisateur',
+      'origine': origin,
     }, conflictAlgorithm: ConflictAlgorithm.abort);
 
     // Une règle recréée volontairement n'est plus considérée comme supprimée.
@@ -223,7 +250,7 @@ class CategoryService {
       throw ArgumentError('Identifiant de règle manquant.');
     }
 
-    final keyword = rule.motCle.trim().toLowerCase();
+    final keyword = normalizeKeyword(rule.motCle);
 
     if (keyword.isEmpty) {
       throw ArgumentError('Le mot-clé ne peut pas être vide.');
@@ -242,7 +269,11 @@ class CategoryService {
 
       if (existing.isEmpty) return 0;
 
-      final oldKeyword = existing.first['mot_cle'] as String;
+      if (await _keywordExists(txn, keyword, excludeRuleId: rule.idRegle)) {
+        throw ArgumentError('Une règle existe déjà pour "$keyword".');
+      }
+
+      final oldKeyword = normalizeKeyword(existing.first['mot_cle'] as String);
       final oldOrigin = existing.first['origine'] as String;
 
       if (oldOrigin == 'defaut' && oldKeyword != keyword) {
@@ -275,7 +306,7 @@ class CategoryService {
     });
   }
 
-  /// Supprimer une règle.
+  /// Supprimer une règle (enregistre un tombstone si règle par défaut).
   Future<int> deleteRule(int idRegle) async {
     final db = await _helper.database;
 
@@ -290,7 +321,7 @@ class CategoryService {
 
       if (rows.isEmpty) return 0;
 
-      final keyword = rows.first['mot_cle'] as String;
+      final keyword = normalizeKeyword(rows.first['mot_cle'] as String);
       final origin = rows.first['origine'] as String;
 
       if (origin == 'defaut') {
@@ -311,8 +342,7 @@ class CategoryService {
     });
   }
 
-  /// Ajouter les règles initiales qui ne sont pas encore présentes.
-
+  /// Ajoute les règles par défaut manquantes (hors règles supprimées/personnelles).
   Future<void> initializeDefaultRules() async {
     final db = await _helper.database;
 
@@ -328,24 +358,36 @@ class CategoryService {
         category['nom_categorie'] as String: category['id_categorie'] as int,
     };
 
+    final existingRows = await db.query(
+      'regles_categorisation',
+      columns: ['mot_cle'],
+    );
+    final existingKeywords = {
+      for (final row in existingRows)
+        normalizeKeyword(row['mot_cle'] as String),
+    };
+
+    final deletedRows = await db.query(
+      'regles_supprimees',
+      columns: ['mot_cle'],
+    );
+    final deletedKeywords = {
+      for (final row in deletedRows)
+        normalizeKeyword(row['mot_cle'] as String),
+    };
+
     bool changed = false;
 
     for (final rule in initialCategoryRules) {
-      final keyword = rule['mot_cle']!.trim().toLowerCase();
+      final keyword = normalizeKeyword(rule['mot_cle']!);
       final categoryName = rule['categorie']!;
       final categoryId = categoryIds[categoryName];
 
       if (keyword.isEmpty || categoryId == null) continue;
-
-      final deleted = await db.query(
-        'regles_supprimees',
-        columns: ['id_suppression'],
-        where: 'mot_cle = ?',
-        whereArgs: [keyword],
-        limit: 1,
-      );
-
-      if (deleted.isNotEmpty) continue;
+      if (deletedKeywords.contains(keyword) ||
+          existingKeywords.contains(keyword)) {
+        continue;
+      }
 
       final id = await db.insert('regles_categorisation', {
         'mot_cle': keyword,
@@ -353,44 +395,68 @@ class CategoryService {
         'origine': 'defaut',
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
-      if (id > 0) changed = true;
+      if (id > 0) {
+        existingKeywords.add(keyword);
+        changed = true;
+      }
     }
 
     if (changed) DatabaseHelper.notifyChange();
   }
 
-  /// Restaurer explicitement les règles par défaut supprimées.
-Future<void> restoreDefaultRules() async {
-  final db = await _helper.database;
+  /// Restaure explicitement les règles par défaut sans toucher aux règles personnelles.
+  Future<void> restoreDefaultRules() async {
+    final db = await _helper.database;
 
-  await db.transaction((txn) async {
-    await txn.delete('regles_supprimees');
-  });
+    await db.transaction((txn) async {
+      await txn.delete('regles_supprimees');
+    });
 
-  await initializeDefaultRules();
-}
+    await initializeDefaultRules();
+  }
 
-/// Apprendre une règle à partir d'une correction manuelle.
-Future<void> learnFromCorrection({
-  required String description,
-  required int idCategorie,
-}) async {
-  final db = await _helper.database;
-  final keyword = description.trim().toLowerCase();
+  /// Apprend une règle à partir d'une correction manuelle.
+  Future<void> learnFromCorrection({
+    required String description,
+    required int idCategorie,
+  }) async {
+    final db = await _helper.database;
+    final keyword = normalizeKeyword(description);
 
-  if (keyword.length < 2) return;
+    if (keyword.length < 2) return;
 
-  await db.insert(
-    'regles_categorisation',
-    {
-      'mot_cle': keyword,
-      'id_categorie': idCategorie,
-      'origine': 'apprentissage',
-    },
-    conflictAlgorithm: ConflictAlgorithm.replace,
-  );
+    await db.transaction((txn) async {
+      final existing = await txn.query(
+        'regles_categorisation',
+        columns: ['id_regle'],
+        where: 'mot_cle = ?',
+        whereArgs: [keyword],
+        limit: 1,
+      );
 
-  DatabaseHelper.notifyChange();
-}
+      if (existing.isNotEmpty) {
+        await txn.update(
+          'regles_categorisation',
+          {'id_categorie': idCategorie, 'origine': 'apprentissage'},
+          where: 'id_regle = ?',
+          whereArgs: [existing.first['id_regle']],
+        );
+      } else {
+        await txn.insert('regles_categorisation', {
+          'mot_cle': keyword,
+          'id_categorie': idCategorie,
+          'origine': 'apprentissage',
+        });
+      }
+
+      await txn.delete(
+        'regles_supprimees',
+        where: 'mot_cle = ?',
+        whereArgs: [keyword],
+      );
+    });
+
+    DatabaseHelper.notifyChange();
+  }
 
 }

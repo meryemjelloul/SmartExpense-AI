@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../database/database_helper.dart';
+import '../intelligence/anomaly_service.dart';
+import '../intelligence/prediction_service.dart';
+import '../intelligence/recommendation_service.dart';
 import '../services/budget_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/category_icons.dart';
@@ -10,9 +13,8 @@ import '../widgets/edit_budget_dialog.dart';
 import '../widgets/week_card.dart';
 
 /// Écran « Accueil » : budget du mois, total dépensé, reste estimé,
-/// catégories principales, alerte de dépassement.
+/// prévisions locales, anomalies, recommandations et catégories principales.
 class DashboardScreen extends StatefulWidget {
-  /// Branché plus tard par la personne qui assemble la navigation.
   final VoidCallback? onSeeAllCategories;
 
   const DashboardScreen({super.key, this.onSeeAllCategories});
@@ -22,14 +24,19 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  DashboardData? data; // null tant que les données ne sont pas chargées
+  final AnomalyService _anomalyService = AnomalyService();
+  final RecommendationService _recommendationService = RecommendationService();
+  final PredictionService _predictionService = PredictionService();
+
+  DashboardData? data;
+  MonthPrediction? _prediction;
+  List<ExpenseAnomaly> _anomalies = const [];
+  List<RecommendationItem> _recommendations = const [];
 
   @override
   void initState() {
     super.initState();
     loadData();
-    // Quand un autre écran modifie la base (ajout d'une dépense...),
-    // dataVersion change et on recharge (ValueNotifier, séance 8).
     DatabaseHelper.dataVersion.addListener(loadData);
   }
 
@@ -42,25 +49,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> loadData() async {
     final mois = BudgetService.monthKey(DateTime.now());
     final result = await BudgetService.loadDashboard(mois);
+    final prediction = await _predictionService.predictEndOfMonth(mois);
+    final anomalies = await _anomalyService.detectAnomaliesForMonth(mois);
+    final recommendations = await _recommendationService.generateRecommendations(
+      mois,
+    );
+
     if (!mounted) return;
     setState(() {
       data = result;
+      _prediction = prediction;
+      _anomalies = anomalies;
+      _recommendations = recommendations;
     });
+  }
+
+  Color _bgColor(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.scaffoldBackgroundColor
+        : AppColors.background;
+  }
+
+  Color _cardColor(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.colorScheme.surface
+        : AppColors.white;
+  }
+
+  Color _borderColor(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.colorScheme.outlineVariant
+        : AppColors.border;
+  }
+
+  Color _primaryText(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurface
+        : AppColors.textPrimary;
+  }
+
+  Color _secondaryText(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
   }
 
   @override
   Widget build(BuildContext context) {
     final d = data;
     if (d == null) {
-      return const Scaffold(
-        body: Center(
+      return Scaffold(
+        backgroundColor: _bgColor(context),
+        body: const Center(
           child: CircularProgressIndicator(color: AppColors.emerald),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: _bgColor(context),
       body: RefreshIndicator(
         color: AppColors.emerald,
         onRefresh: loadData,
@@ -87,9 +139,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   BudgetAlertBanner(data: d),
                   WeekCard(data: d),
                   const SizedBox(height: 22),
-                  buildCategoriesTitle(),
+                  _buildIntelligenceSection(context),
+                  const SizedBox(height: 22),
+                  buildCategoriesTitle(context),
                   const SizedBox(height: 10),
-                  buildCategories(d),
+                  buildCategories(context, d),
                 ],
               ),
             ),
@@ -99,7 +153,247 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ---------- En-tête : logo, cloche, bienvenue ----------
+  Widget _buildIntelligenceSection(BuildContext context) {
+    final prediction = _prediction;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Analyses locales',
+                style: TextStyle(
+                  color: _primaryText(context),
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.electricBlue.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text(
+                'Hors-ligne',
+                style: TextStyle(
+                  color: AppColors.electricBlue,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (prediction != null) _buildPredictionCard(context, prediction),
+        if (_anomalies.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _buildAnomaliesCard(context),
+        ],
+        if (_recommendations.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _buildRecommendationsCard(context),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPredictionCard(BuildContext context, MonthPrediction pred) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: _cardColor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.cyan.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.trending_up_rounded,
+                  color: AppColors.cyan,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Prévision de fin de mois',
+                  style: TextStyle(
+                    color: _primaryText(context),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              if (pred.hasEnoughData)
+                Text(
+                  formatMad(pred.estimatedEndOfMonth),
+                  style: const TextStyle(
+                    color: AppColors.cyan,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            pred.message,
+            style: TextStyle(color: _primaryText(context), fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            pred.disclaimer,
+            style: TextStyle(color: _secondaryText(context), fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAnomaliesCard(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.insights_rounded,
+                color: AppColors.warning,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Dépense(s) inhabituelle(s) détectée(s)',
+                style: TextStyle(
+                  color: _primaryText(context),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ..._anomalies.take(2).map(
+            (a) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                '• ${a.expense.description} : ${a.message}',
+                style: TextStyle(color: _primaryText(context), fontSize: 12.5),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecommendationsCard(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: _cardColor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.lightbulb_outline_rounded,
+                color: AppColors.emerald,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Recommandations personnalisées',
+                style: TextStyle(
+                  color: _primaryText(context),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ..._recommendations.map((rec) {
+            final color = switch (rec.severity) {
+              RecommendationSeverity.attention => AppColors.warning,
+              RecommendationSeverity.positif => AppColors.emerald,
+              RecommendationSeverity.info => AppColors.electricBlue,
+            };
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(top: 4),
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          rec.message,
+                          style: TextStyle(
+                            color: _primaryText(context),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          rec.justification,
+                          style: TextStyle(
+                            color: _secondaryText(context),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   Widget buildHeader(DashboardData d) {
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -135,10 +429,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               IconButton(
                 tooltip: 'Notifications',
                 onPressed: () => showAlerts(d),
-                // Fond rouge (dépassé), orange (proche de la limite) ou rien.
                 style: IconButton.styleFrom(backgroundColor: couleurCloche(d)),
                 icon: Icon(
-                  d.alerte == null
+                  d.alerte == null && _anomalies.isEmpty
                       ? Icons.notifications_none
                       : Icons.notifications_active,
                   color: Colors.white,
@@ -166,68 +459,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ---------- Cloche ----------
-  /// Couleur de fond de la cloche : rouge si budget dépassé,
-  /// orange si on approche de la limite (80 %), sinon transparent.
   Color couleurCloche(DashboardData d) {
     if (d.depasse) return AppColors.expense;
-    if (d.proche) return AppColors.warning;
+    if (d.proche || _anomalies.isNotEmpty) return AppColors.warning;
     return Colors.transparent;
   }
 
-  /// Ouvre une fenêtre AU MILIEU de l'écran avec le message de la cloche.
   void showAlerts(DashboardData d) {
     final alerte = d.alerte;
     final color = alerte == null ? AppColors.emerald : budgetStatusColor(d);
+    final buffer = StringBuffer(
+      alerte ?? 'Votre budget est sous contrôle.',
+    );
+    if (_anomalies.isNotEmpty) {
+      buffer.write(
+        '\n\n${_anomalies.length} dépense(s) inhabituelle(s) détectée(s) ce mois-ci.',
+      );
+    }
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
             Icon(
-              alerte == null ? Icons.check_circle : Icons.error,
+              alerte == null && _anomalies.isEmpty
+                  ? Icons.check_circle
+                  : Icons.error,
               color: color,
             ),
             const SizedBox(width: 10),
             const Text(
               'Notifications',
-              style: TextStyle(
-                color: AppColors.navy,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ],
         ),
         content: Text(
-          alerte ?? 'votre budget est sous contrôle.',
-          style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+          buffer.toString(),
+          style: const TextStyle(fontSize: 15),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Fermer',
-              style: TextStyle(color: AppColors.navy),
-            ),
+            child: const Text('Fermer'),
           ),
         ],
       ),
     );
   }
 
-  // ---------- Catégories principales ----------
-  Widget buildCategoriesTitle() {
+  Widget buildCategoriesTitle(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Text(
+        Text(
           'Catégories principales',
           style: TextStyle(
-            color: AppColors.textPrimary,
+            color: _primaryText(context),
             fontSize: 17,
             fontWeight: FontWeight.bold,
           ),
@@ -247,20 +537,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget buildCategories(DashboardData d) {
+  Widget buildCategories(BuildContext context, DashboardData d) {
     if (d.topCategories.isEmpty) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: _cardColor(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: _borderColor(context)),
         ),
-        child: const Text(
+        child: Text(
           'Aucune dépense ce mois-ci',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: _secondaryText(context)),
         ),
       );
     }
@@ -278,9 +568,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             width: 104,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.white,
+              color: _cardColor(context),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: _borderColor(context)),
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -295,16 +585,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   c.nom,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: _primaryText(context),
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
                 ),
                 Text(
                   formatMad(c.total),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: _secondaryText(context),
                     fontSize: 12,
                   ),
                 ),

@@ -30,8 +30,8 @@ class DashboardData {
   final Budget? budget;
   final double totalDepenses;
   final List<CategoryTotal> topCategories;
-  final double totalSemaine; // dépensé depuis lundi (semaine en cours)
-  final double totalSemainePrecedente; // dépensé la semaine d'avant
+  final double totalSemaine;
+  final double totalSemainePrecedente;
 
   const DashboardData({
     required this.mois,
@@ -48,23 +48,20 @@ class DashboardData {
   /// Reste estimé = budget mensuel - dépenses réelles (peut être négatif).
   double get restant => limite - totalDepenses;
 
-  double get pourcentage => hasBudget ? totalDepenses / limite * 100 : 0;
+  double get pourcentage =>
+      hasBudget && limite > 0 ? totalDepenses / limite * 100 : 0;
   bool get depasse => hasBudget && totalDepenses > limite;
   bool get proche => hasBudget && !depasse && pourcentage >= 80;
 
   // ----- Budget hebdomadaire (estimation) -----
-  /// La base n'a pas de plafond par semaine : on l'estime = budget mensuel / 4.
   double get plafondBase => limite / 4;
 
-  /// Dépassement de la SEMAINE PRÉCÉDENTE (0 si elle n'a pas dépassé).
-  /// Seule la semaine d'avant compte : pas de chaîne sur plusieurs semaines.
   double get reportSemaine {
     if (!hasBudget) return 0;
     final depassement = totalSemainePrecedente - plafondBase;
     return depassement > 0 ? depassement : 0;
   }
 
-  /// Plafond de la semaine en cours = plafond de base - report (jamais < 0).
   double get limiteSemaine {
     final plafond = plafondBase - reportSemaine;
     return plafond > 0 ? plafond : 0;
@@ -74,7 +71,7 @@ class DashboardData {
 
   double get pourcentageSemaine {
     if (!hasBudget) return 0;
-    if (limiteSemaine <= 0) return 100; // plafond épuisé : évite la division par 0
+    if (limiteSemaine <= 0) return 100;
     return totalSemaine / limiteSemaine * 100;
   }
 
@@ -90,23 +87,33 @@ class DashboardData {
   }
 }
 
-/// Requêtes SQL du membre « Dashboard et budget ».
+/// Requêtes SQL partagées pour budgets et totaux mensuels.
 class BudgetService {
   BudgetService._();
 
-  /// DateTime -> "2026-12" (même format que la colonne budgets.mois).
+  /// DateTime -> "2026-12".
   static String monthKey(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}';
 
-  static String _fmt(DateTime d) =>
+  static String formatIsoDate(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  /// ["2026-12-01", "2027-01-01"] : début inclus, fin exclue.
-  static List<String> _bounds(String mois) {
+  static DateTime parseMonth(String mois) {
     final p = mois.split('-');
-    final y = int.parse(p[0]);
-    final m = int.parse(p[1]);
-    return [_fmt(DateTime(y, m, 1)), _fmt(DateTime(y, m + 1, 1))];
+    return DateTime(int.parse(p[0]), int.parse(p[1]), 1);
+  }
+
+  static String shiftMonth(String mois, int deltaMonths) {
+    final base = parseMonth(mois);
+    final shifted = DateTime(base.year, base.month + deltaMonths, 1);
+    return monthKey(shifted);
+  }
+
+  /// ["2026-12-01", "2027-01-01"] : début inclus, fin exclue.
+  static List<String> monthBounds(String mois) {
+    final start = parseMonth(mois);
+    final end = DateTime(start.year, start.month + 1, 1);
+    return [formatIsoDate(start), formatIsoDate(end)];
   }
 
   static Future<Budget?> getBudget(String mois) async {
@@ -138,9 +145,9 @@ class BudgetService {
     return count;
   }
 
-  /// Crée le budget du mois, ou le MODIFIE s'il existe déjà (UNIQUE sur mois).
+  /// Crée le budget du mois, ou le modifie s'il existe déjà.
   static Future<void> saveBudget(String mois, double montant) async {
-    if (montant <= 0) {
+    if (!montant.isFinite || montant <= 0) {
       throw ArgumentError('Le budget doit être strictement positif.');
     }
     final db = await DatabaseHelper.instance.database;
@@ -156,28 +163,31 @@ class BudgetService {
     DatabaseHelper.notifyChange();
   }
 
-  /// Lit la table `depenses` (remplie par le membre « gestion des dépenses »).
-  static Future<double> getTotalDepenses(String mois) async {
+  /// Total des dépenses entre [startBound] (inclus) et [endBound] (exclu).
+  static Future<double> getTotalBetween(
+    String startBound,
+    String endBound,
+  ) async {
     final db = await DatabaseHelper.instance.database;
-    final b = _bounds(mois);
     final rows = await db.rawQuery(
       'SELECT COALESCE(SUM(montant), 0) AS total FROM depenses '
       'WHERE date_depense >= ? AND date_depense < ?',
-      b,
+      [startBound, endBound],
     );
     return (rows.first['total'] as num).toDouble();
   }
 
-  /// Lundi de la semaine en cours. Recalculé à chaque appel avec la date du
-  /// jour : le lundi suivant, la semaine « change » toute seule.
+  /// Total des dépenses d'un mois donné (source unique de calcul).
+  static Future<double> getTotalDepenses(String mois) {
+    final b = monthBounds(mois);
+    return getTotalBetween(b[0], b[1]);
+  }
+
   static DateTime debutSemaine() {
     final now = DateTime.now();
-    // weekday : lundi = 1 ... dimanche = 7
     return DateTime(now.year, now.month, now.day - (now.weekday - 1));
   }
 
-  /// Total dépensé de la semaine en cours (du lundi au dimanche).
-  /// semainesEnArriere : 0 = cette semaine, 1 = la semaine dernière.
   static Future<double> getTotalSemaine({int semainesEnArriere = 0}) async {
     final base = debutSemaine();
     final lundi = DateTime(
@@ -186,23 +196,15 @@ class BudgetService {
       base.day - 7 * semainesEnArriere,
     );
     final lundiSuivant = DateTime(lundi.year, lundi.month, lundi.day + 7);
-
-    final db = await DatabaseHelper.instance.database;
-    final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(montant), 0) AS total FROM depenses '
-      'WHERE date_depense >= ? AND date_depense < ?',
-      [_fmt(lundi), _fmt(lundiSuivant)],
-    );
-    return (rows.first['total'] as num).toDouble();
+    return getTotalBetween(formatIsoDate(lundi), formatIsoDate(lundiSuivant));
   }
 
-  /// Lit `depenses` + `categories` (catégories gérées par un autre membre).
   static Future<List<CategoryTotal>> getTopCategories(
     String mois, {
     int limit = 4,
   }) async {
     final db = await DatabaseHelper.instance.database;
-    final b = _bounds(mois);
+    final b = monthBounds(mois);
     final rows = await db.rawQuery(
       '''
       SELECT c.nom_categorie, c.icone, c.couleur, SUM(d.montant) AS total

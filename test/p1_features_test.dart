@@ -48,7 +48,6 @@ void main() {
     test('CategoryService full CRUD and rule management', () async {
       final service = CategoryService();
 
-      // Ajouter et modifier une catégorie.
       final newCatId = await service.addCategory(
         nom: 'Voyages',
         icone: 'flight',
@@ -68,7 +67,6 @@ void main() {
       expect(edited.nomCategorie, 'Voyages & Hôtels');
       expect(edited.active, isTrue);
 
-      // Désactiver puis réactiver.
       await service.setCategoryActive(newCatId, false);
       final activeOnly = await service.getActiveCategories();
       expect(activeOnly.any((c) => c.idCategorie == newCatId), isFalse);
@@ -77,21 +75,19 @@ void main() {
       final reactivated = await service.getActiveCategories();
       expect(reactivated.any((c) => c.idCategorie == newCatId), isTrue);
 
-      // Protection de "Autres".
       final autres = activeOnly.firstWhere((c) => c.nomCategorie == 'Autres');
       await expectLater(
         () => service.setCategoryActive(autres.idCategorie!, false),
         throwsArgumentError,
       );
 
-      // Gestion des règles.
       final ruleId = await service.addRule(
-        CategoryRule(motCle: 'billet avion', idCategorie: newCatId),
+        CategoryRule(motCle: 'vol charter', idCategorie: newCatId),
       );
       await service.updateRule(
         CategoryRule(
           idRegle: ruleId,
-          motCle: 'hotel',
+          motCle: 'auberge jeunesse',
           idCategorie: newCatId,
         ),
       );
@@ -100,7 +96,7 @@ void main() {
         detailedRules.any(
           (r) =>
               r.rule.idRegle == ruleId &&
-              r.rule.motCle == 'hotel' &&
+              r.rule.motCle == 'auberge jeunesse' &&
               r.nomCategorie == 'Voyages & Hôtels',
         ),
         isTrue,
@@ -112,7 +108,6 @@ void main() {
     });
 
     test('StatisticsService computes monthly and 6-month aggregates', () async {
-      // Les données initiales contiennent 6 dépenses en 2026-12 (25+40+80+100+120+60 = 425).
       final stats = await StatisticsService.loadStatistics(
         mois: '2026-12',
         period: StatisticsPeriod.month,
@@ -131,7 +126,6 @@ void main() {
       );
       expect(pctSum, closeTo(100.0, 0.01));
 
-      // Mois sans dépenses.
       final emptyStats = await StatisticsService.loadStatistics(
         mois: '2025-01',
         period: StatisticsPeriod.month,
@@ -203,7 +197,6 @@ void main() {
       expect(find.text('Taxi vers ENIAD'), findsOneWidget);
       expect(find.text('Restaurant'), findsOneWidget);
 
-      // Filtrer sur Alimentation (premier chip visible).
       await tester.tap(find.widgetWithText(ChoiceChip, 'Alimentation'));
       await tester.pump();
 
@@ -217,23 +210,20 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
       await _pumpUntilFound(tester, find.text('Catégories de dépenses'));
 
-      // Ouvrir gestion des catégories.
       await tester.tap(find.text('Catégories de dépenses'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       await _pumpUntilFound(tester, find.text('Nouvelle catégorie'));
-      expect(find.text('Transport'), findsOneWidget);
+      expect(find.text('Alimentation'), findsOneWidget);
 
-      // Revenir aux paramètres et attendre la fin de l'animation de retour.
       await tester.pageBack();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
-      // Ouvrir gestion des règles et filtrer sur "taxi".
       await tester.tap(find.text('Règles de classification'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      await _pumpUntilFound(tester, find.text('bus'));
+      await _pumpUntilFound(tester, find.text('abonnement'));
 
       await tester.enterText(find.byType(TextField), 'taxi');
       await tester.pump();

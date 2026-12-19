@@ -76,6 +76,12 @@ class StatisticsData {
     required this.availableMonths,
   });
 
+  /// Catégorie la plus coûteuse sur la période sélectionnée.
+  CategoryStat? get dominantCategory =>
+      categoryStats.isEmpty ? null : categoryStats.first;
+
+  double get differenceVsPreviousMonth => totalDepenses - previousMonthTotal;
+
   double? get variationVsPreviousMonth {
     if (previousMonthTotal <= 0) return null;
     return ((totalDepenses - previousMonthTotal) / previousMonthTotal) * 100;
@@ -84,26 +90,6 @@ class StatisticsData {
 
 class StatisticsService {
   StatisticsService._();
-
-  static String _fmtDate(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-  static DateTime _parseMonth(String mois) {
-    final p = mois.split('-');
-    return DateTime(int.parse(p[0]), int.parse(p[1]), 1);
-  }
-
-  static List<String> _monthBounds(String mois) {
-    final start = _parseMonth(mois);
-    final end = DateTime(start.year, start.month + 1, 1);
-    return [_fmtDate(start), _fmtDate(end)];
-  }
-
-  static String _shiftMonth(String mois, int deltaMonths) {
-    final base = _parseMonth(mois);
-    final shifted = DateTime(base.year, base.month + deltaMonths, 1);
-    return BudgetService.monthKey(shifted);
-  }
 
   /// Liste les mois présents dans `depenses` ou `budgets` + le mois courant.
   static Future<List<String>> getAvailableMonths() async {
@@ -135,39 +121,16 @@ class StatisticsService {
     final String startBound;
     final String endBound;
     if (period == StatisticsPeriod.month) {
-      final bounds = _monthBounds(mois);
+      final bounds = BudgetService.monthBounds(mois);
       startBound = bounds[0];
       endBound = bounds[1];
     } else {
-      final startMonth = _shiftMonth(mois, -5);
-      startBound = _monthBounds(startMonth)[0];
-      endBound = _monthBounds(mois)[1];
+      final startMonth = BudgetService.shiftMonth(mois, -5);
+      startBound = BudgetService.monthBounds(startMonth)[0];
+      endBound = BudgetService.monthBounds(mois)[1];
     }
 
-    // Agrégats globaux sur la période choisie.
-    final summaryRows = await db.rawQuery(
-      '''
-      SELECT COALESCE(SUM(montant), 0) AS total,
-             COUNT(*) AS cnt,
-             COALESCE(AVG(montant), 0) AS avg_val,
-             COALESCE(MAX(montant), 0) AS max_val
-      FROM depenses
-      WHERE date_depense >= ? AND date_depense < ?
-      ''',
-      [startBound, endBound],
-    );
-
-    final summary = summaryRows.first;
-    final totalDepenses = (summary['total'] as num).toDouble();
-    final expenseCount = (summary['cnt'] as num).toInt();
-    final averageExpense = expenseCount > 0
-        ? (summary['avg_val'] as num).toDouble()
-        : 0.0;
-    final maxExpense = expenseCount > 0
-        ? (summary['max_val'] as num).toDouble()
-        : 0.0;
-
-    // Répartition par catégorie.
+    // Répartition par catégorie (source unique cohérente avec le total).
     final categoryRows = await db.rawQuery(
       '''
       SELECT c.id_categorie,
@@ -185,6 +148,30 @@ class StatisticsService {
       [startBound, endBound],
     );
 
+    final summaryRows = await db.rawQuery(
+      '''
+      SELECT COALESCE(MAX(montant), 0) AS max_val
+      FROM depenses
+      WHERE date_depense >= ? AND date_depense < ?
+      ''',
+      [startBound, endBound],
+    );
+
+    final totalDepenses = await BudgetService.getTotalBetween(
+      startBound,
+      endBound,
+    );
+    final expenseCount = categoryRows.fold<int>(
+      0,
+      (sum, row) => sum + (row['cnt'] as num).toInt(),
+    );
+    final averageExpense = expenseCount > 0
+        ? totalDepenses / expenseCount
+        : 0.0;
+    final maxExpense = expenseCount > 0
+        ? (summaryRows.first['max_val'] as num).toDouble()
+        : 0.0;
+
     final categoryStats = categoryRows.map((row) {
       final catTotal = (row['total'] as num).toDouble();
       return CategoryStat(
@@ -198,12 +185,13 @@ class StatisticsService {
       );
     }).toList();
 
-    // Tendance sur les 6 derniers mois se terminant à `mois` (2 requêtes SQL).
+    // Tendance sur les 6 derniers mois se terminant à `mois`.
     final trendMonths = [
-      for (int offset = -5; offset <= 0; offset++) _shiftMonth(mois, offset),
+      for (int offset = -5; offset <= 0; offset++)
+        BudgetService.shiftMonth(mois, offset),
     ];
-    final trendStartBound = _monthBounds(trendMonths.first)[0];
-    final trendEndBound = _monthBounds(trendMonths.last)[1];
+    final trendStartBound = BudgetService.monthBounds(trendMonths.first)[0];
+    final trendEndBound = BudgetService.monthBounds(trendMonths.last)[1];
 
     final trendSpendRows = await db.rawQuery(
       '''
@@ -241,8 +229,7 @@ class StatisticsService {
         )
         .toList();
 
-    // Dépenses journalières pour le mois sélectionné.
-    final monthBounds = _monthBounds(mois);
+    final monthBounds = BudgetService.monthBounds(mois);
     final dailyRows = await db.rawQuery('''
       SELECT CAST(substr(date_depense, 9, 2) AS INTEGER) AS day,
              SUM(montant) AS total
@@ -265,7 +252,7 @@ class StatisticsService {
         ? await BudgetService.getBudget(mois)
         : null;
     final previousMonthTotal = await BudgetService.getTotalDepenses(
-      _shiftMonth(mois, -1),
+      BudgetService.shiftMonth(mois, -1),
     );
 
     return StatisticsData(

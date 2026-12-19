@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/training_data.dart';
 import '../database/database_helper.dart';
+import '../ml/classification_metrics.dart';
 import '../models/budget.dart';
 import '../services/budget_service.dart';
 import '../services/category_service.dart';
 import '../services/expense_service.dart';
+import '../services/learning_service.dart';
 import '../services/preferences_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/format.dart';
@@ -13,8 +16,8 @@ import '../widgets/edit_budget_dialog.dart';
 import 'settings/categories_management_screen.dart';
 import 'settings/rules_management_screen.dart';
 
-/// Écran Paramètres : gestion des catégories, règles IA, budgets mensuels,
-/// préférences locales et export CSV hors-ligne.
+/// Écran Paramètres : gestion des catégories, règles IA, évaluation ML,
+/// budgets mensuels, thème clair/sombre, préférences locales et export CSV.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -30,6 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _ruleCount = 0;
   List<Budget> _budgets = [];
   bool _autoClassify = true;
+  ThemeMode _themeMode = PreferencesService.themeModeNotifier.value;
   bool _isLoading = true;
 
   @override
@@ -60,6 +64,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _ruleCount = rules.length;
       _budgets = budgets;
       _autoClassify = autoClassify;
+      _themeMode = PreferencesService.themeModeNotifier.value;
       _isLoading = false;
     });
   }
@@ -67,6 +72,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _toggleAutoClassify(bool value) async {
     setState(() => _autoClassify = value);
     await PreferencesService.setAutoClassifyEnabled(value);
+  }
+
+  Future<void> _changeThemeMode(ThemeMode mode) async {
+    setState(() => _themeMode = mode);
+    await PreferencesService.setThemeMode(mode);
+  }
+
+  String _themeLabel(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.light:
+        return 'Clair';
+      case ThemeMode.dark:
+        return 'Sombre';
+      case ThemeMode.system:
+        return 'Système (automatique)';
+    }
+  }
+
+  Future<void> _chooseThemeDialog() async {
+    final chosen = await showDialog<ThemeMode>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Thème de l\'application'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: ThemeMode.values.map((mode) {
+            final selected = mode == _themeMode;
+            return ListTile(
+              leading: Icon(
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: selected ? AppColors.emerald : AppColors.textSecondary,
+              ),
+              title: Text(_themeLabel(mode)),
+              onTap: () => Navigator.pop(ctx, mode),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+    if (chosen != null) {
+      await _changeThemeMode(chosen);
+    }
+  }
+
+  Future<void> _showMlEvaluation() async {
+    await LearningService.shared.train();
+    final report = ClassificationMetrics.evaluate(
+      LearningService.shared.classifier,
+      evaluationExamples,
+    );
+    if (!mounted) return;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Évaluation Naive Bayes (local)',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            report.formatSummary(),
+            style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _exportCsv() async {
@@ -77,15 +159,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
           'Export CSV prêt',
-          style: TextStyle(
-            color: AppColors.navy,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -100,7 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               constraints: const BoxConstraints(maxHeight: 200),
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.background,
+                color: Theme.of(ctx).scaffoldBackgroundColor,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.border),
               ),
@@ -129,15 +206,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final picked = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
           'Choisir un mois',
-          style: TextStyle(
-            color: AppColors.navy,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
         content: TextField(
           controller: controller,
@@ -181,6 +253,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = isDark
+        ? theme.scaffoldBackgroundColor
+        : AppColors.background;
     final currentMonth = BudgetService.monthKey(DateTime.now());
     Budget? currentBudget;
     for (final b in _budgets) {
@@ -191,7 +268,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: bgColor,
       body: _isLoading
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.emerald),
@@ -205,9 +282,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _sectionTitle('Intelligence & Catégories'),
-                      _cardGroup([
+                      _sectionTitle(context, 'Intelligence & Catégories'),
+                      _cardGroup(context, [
                         _navTile(
+                          context,
                           icon: Icons.category_rounded,
                           color: AppColors.electricBlue,
                           title: 'Catégories de dépenses',
@@ -222,8 +300,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             );
                           },
                         ),
-                        const Divider(height: 1, color: AppColors.border),
+                        _divider(context),
                         _navTile(
+                          context,
                           icon: Icons.rule_rounded,
                           color: AppColors.cyan,
                           title: 'Règles de classification',
@@ -237,7 +316,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             );
                           },
                         ),
-                        const Divider(height: 1, color: AppColors.border),
+                        _divider(context),
+                        _navTile(
+                          context,
+                          icon: Icons.model_training_rounded,
+                          color: AppColors.emerald,
+                          title: 'Évaluation du modèle ML',
+                          subtitle: 'Accuracy, F1 et matrice sur corpus fictif',
+                          onTap: _showMlEvaluation,
+                        ),
+                        _divider(context),
                         SwitchListTile(
                           secondary: CircleAvatar(
                             backgroundColor: AppColors.emerald.withValues(
@@ -251,17 +339,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           title: const Text(
                             'Classification automatique',
                             style: TextStyle(
-                              color: AppColors.textPrimary,
                               fontWeight: FontWeight.w600,
                               fontSize: 15,
                             ),
                           ),
                           subtitle: const Text(
                             'Suggérer une catégorie à la saisie',
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 12,
-                            ),
+                            style: TextStyle(fontSize: 12),
                           ),
                           value: _autoClassify,
                           activeThumbColor: AppColors.emerald,
@@ -272,7 +356,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _sectionTitle('Budgets mensuels'),
+                          _sectionTitle(context, 'Budgets mensuels'),
                           TextButton.icon(
                             onPressed: _addNewMonthBudget,
                             icon: const Icon(Icons.add, size: 18),
@@ -280,10 +364,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ],
                       ),
-                      _cardGroup([
+                      _cardGroup(context, [
                         _navTile(
+                          context,
                           icon: Icons.account_balance_wallet_rounded,
-                          color: AppColors.navy,
+                          color: AppColors.electricBlue,
                           title: 'Budget de ${monthLabel(currentMonth)}',
                           subtitle: currentBudget == null
                               ? 'Non défini'
@@ -302,11 +387,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             .map(
                               (b) => Column(
                                 children: [
-                                  const Divider(
-                                    height: 1,
-                                    color: AppColors.border,
-                                  ),
+                                  _divider(context),
                                   _navTile(
+                                    context,
                                     icon: Icons.calendar_month_rounded,
                                     color: AppColors.textSecondary,
                                     title: monthLabel(b.mois),
@@ -324,9 +407,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                       ]),
                       const SizedBox(height: 20),
-                      _sectionTitle('Données hors-ligne'),
-                      _cardGroup([
+                      _sectionTitle(context, 'Apparence'),
+                      _cardGroup(context, [
                         _navTile(
+                          context,
+                          icon: Icons.brightness_6_rounded,
+                          color: AppColors.warning,
+                          title: 'Thème de l\'application',
+                          subtitle: _themeLabel(_themeMode),
+                          onTap: _chooseThemeDialog,
+                        ),
+                      ]),
+                      const SizedBox(height: 20),
+                      _sectionTitle(context, 'Données hors-ligne'),
+                      _cardGroup(context, [
+                        _navTile(
+                          context,
                           icon: Icons.download_rounded,
                           color: AppColors.success,
                           title: 'Exporter les dépenses (CSV)',
@@ -335,29 +431,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ]),
                       const SizedBox(height: 20),
-                      _sectionTitle('À propos'),
-                      _cardGroup([
-                        const ListTile(
+                      _sectionTitle(context, 'À propos'),
+                      _cardGroup(context, [
+                        ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: AppColors.background,
-                            child: Icon(
+                            backgroundColor: AppColors.navy.withValues(
+                              alpha: 0.1,
+                            ),
+                            child: const Icon(
                               Icons.lock_outline_rounded,
-                              color: AppColors.navy,
+                              color: AppColors.cyan,
                             ),
                           ),
-                          title: Text(
+                          title: const Text(
                             'SmartExpense AI · v1.0.0',
-                            style: TextStyle(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          subtitle: Text(
+                          subtitle: const Text(
                             'Stockage 100% local sur SQLite (aucun cloud requis)',
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 12,
-                            ),
+                            style: TextStyle(fontSize: 12),
                           ),
                         ),
                       ]),
@@ -398,7 +490,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SizedBox(height: 2),
               Text(
-                'Catégories, règles IA et budgets',
+                'Catégories, règles IA, thème et budgets',
                 style: TextStyle(color: Colors.white70, fontSize: 13),
               ),
             ],
@@ -408,13 +500,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _sectionTitle(String title) {
+  Widget _sectionTitle(BuildContext context, String title) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8, left: 4),
       child: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.navy,
+        style: TextStyle(
+          color: isDark ? theme.colorScheme.onSurface : AppColors.navy,
           fontSize: 15,
           fontWeight: FontWeight.bold,
         ),
@@ -422,19 +516,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _cardGroup(List<Widget> children) {
+  Widget _divider(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Divider(
+      height: 1,
+      color: isDark ? theme.colorScheme.outlineVariant : AppColors.border,
+    );
+  }
+
+  Widget _cardGroup(BuildContext context, List<Widget> children) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Material(
-      color: AppColors.white,
+      color: isDark ? theme.colorScheme.surface : AppColors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(
+          color: isDark ? theme.colorScheme.outlineVariant : AppColors.border,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: children),
     );
   }
 
-  Widget _navTile({
+  Widget _navTile(
+    BuildContext context, {
     required IconData icon,
     required Color color,
     required String title,
@@ -449,20 +557,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       title: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
-          fontWeight: FontWeight.w600,
-          fontSize: 15,
-        ),
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
       ),
-      subtitle: Text(
-        subtitle,
-        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
-      ),
-      trailing: const Icon(
-        Icons.chevron_right_rounded,
-        color: AppColors.textSecondary,
-      ),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+      trailing: const Icon(Icons.chevron_right_rounded),
     );
   }
 }

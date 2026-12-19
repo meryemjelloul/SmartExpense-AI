@@ -7,7 +7,8 @@ import '../../services/category_service.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/category_icons.dart';
 
-/// Écran de gestion des règles mot-clé -> catégorie pour ClassificationService.
+/// Écran de gestion des règles regroupées par catégorie, avec ajout/activation
+/// de catégorie et restauration confirmée des règles par défaut.
 class RulesManagementScreen extends StatefulWidget {
   const RulesManagementScreen({super.key});
 
@@ -20,7 +21,7 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   List<RuleDetail> _rules = [];
-  List<Category> _activeCategories = [];
+  List<Category> _allCategories = [];
   bool _isLoading = true;
 
   @override
@@ -39,14 +40,17 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
 
   Future<void> _loadData() async {
     final rules = await _categoryService.getRulesWithCategory();
-    final cats = await _categoryService.getActiveCategories();
+    final cats = await _categoryService.getAllCategories();
     if (!mounted) return;
     setState(() {
       _rules = rules;
-      _activeCategories = cats;
+      _allCategories = cats;
       _isLoading = false;
     });
   }
+
+  List<Category> get _activeCategories =>
+      _allCategories.where((c) => c.active).toList();
 
   List<RuleDetail> get _filteredRules {
     final q = _searchController.text.trim().toLowerCase();
@@ -57,16 +61,125 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
     }).toList();
   }
 
+  Map<Category, List<RuleDetail>> _groupedRules(List<RuleDetail> filtered) {
+    final byCategoryId = <int, List<RuleDetail>>{};
+    for (final rule in filtered) {
+      byCategoryId.putIfAbsent(rule.rule.idCategorie, () => []).add(rule);
+    }
+
+    final result = <Category, List<RuleDetail>>{};
+    final query = _searchController.text.trim().toLowerCase();
+
+    for (final cat in _allCategories) {
+      final catRules = byCategoryId[cat.idCategorie] ?? const [];
+      if (catRules.isNotEmpty ||
+          (query.isNotEmpty && cat.nomCategorie.toLowerCase().contains(query))) {
+        result[cat] = catRules;
+      }
+    }
+    return result;
+  }
+
+  Future<void> _openAddCategoryDialog() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final nameController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Nouvelle catégorie',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: nameController,
+            decoration: InputDecoration(
+              labelText: 'Nom de la catégorie *',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            validator: (v) {
+              if (v == null || v.trim().isEmpty) {
+                return 'Le nom est obligatoire';
+              }
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              Navigator.pop(ctx, false);
+            },
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.navy,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+              FocusManager.instance.primaryFocus?.unfocus();
+              try {
+                await _categoryService.addCategory(nom: nameController.text);
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              } catch (e) {
+                if (!ctx.mounted) return;
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(
+                    content: Text('Erreur : $e'),
+                    backgroundColor: AppColors.expense,
+                  ),
+                );
+              }
+            },
+            child: const Text('Ajouter'),
+          ),
+        ],
+      ),
+    );
+    nameController.dispose();
+
+    if (created == true && mounted) {
+      await _loadData();
+    }
+  }
+
+  Future<void> _toggleCategoryActive(Category cat, bool value) async {
+    if (cat.idCategorie == null) return;
+    try {
+      await _categoryService.setCategoryActive(cat.idCategorie!, value);
+      await _loadData();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Invalid argument(s): ', '')),
+          backgroundColor: AppColors.expense,
+        ),
+      );
+    }
+  }
+
   Future<void> _openRuleDialog({RuleDetail? existing}) async {
-    if (_activeCategories.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final activeCats = _activeCategories;
+    if (activeCats.isEmpty) return;
 
     final keywordController = TextEditingController(
       text: existing?.rule.motCle ?? '',
     );
     int selectedCategoryId =
-        existing?.rule.idCategorie ?? _activeCategories.first.idCategorie!;
-    if (!_activeCategories.any((c) => c.idCategorie == selectedCategoryId)) {
-      selectedCategoryId = _activeCategories.first.idCategorie!;
+        existing?.rule.idCategorie ?? activeCats.first.idCategorie!;
+    if (!activeCats.any((c) => c.idCategorie == selectedCategoryId)) {
+      selectedCategoryId = activeCats.first.idCategorie!;
     }
     final formKey = GlobalKey<FormState>();
 
@@ -74,21 +187,13 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
           title: Text(
             existing == null ? 'Nouvelle règle' : 'Modifier la règle',
-            style: const TextStyle(
-              color: AppColors.navy,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
           ),
-
-        
-
           content: Form(
             key: formKey,
             child: Column(
@@ -96,7 +201,6 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
               children: [
                 TextFormField(
                   controller: keywordController,
-                  autofocus: true,
                   decoration: InputDecoration(
                     labelText: 'Mot-clé *',
                     hintText: 'Ex : supermarche, uber, loyer',
@@ -121,7 +225,7 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  items: _activeCategories.map((c) {
+                  items: activeCats.map((c) {
                     final color = AppColors.fromHex(c.couleur);
                     return DropdownMenuItem<int>(
                       value: c.idCategorie,
@@ -145,7 +249,10 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                Navigator.pop(ctx, false);
+              },
               child: const Text('Annuler'),
             ),
             ElevatedButton(
@@ -158,6 +265,7 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
               ),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
+                FocusManager.instance.primaryFocus?.unfocus();
                 try {
                   if (existing == null) {
                     await _categoryService.addRule(
@@ -180,7 +288,9 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
                   if (!ctx.mounted) return;
                   ScaffoldMessenger.of(ctx).showSnackBar(
                     SnackBar(
-                      content: Text('Erreur (mot-clé déjà existant ?) : $e'),
+                      content: Text(
+                        e.toString().replaceFirst('Invalid argument(s): ', ''),
+                      ),
                       backgroundColor: AppColors.expense,
                     ),
                   );
@@ -215,13 +325,41 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
   }
 
   Future<void> _restoreDefaults() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Restaurer les règles par défaut ?'),
+        content: const Text(
+          'Les règles par défaut supprimées seront rétablies. '
+          'Vos règles personnalisées et apprises seront conservées.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.navy,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Restaurer'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     await _categoryService.restoreDefaultRules();
     if (!mounted) return;
     await _loadData();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Règles par défaut vérifiées'),
+        content: Text('Règles par défaut restaurées'),
         backgroundColor: AppColors.emerald,
       ),
     );
@@ -229,15 +367,38 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = isDark
+        ? theme.scaffoldBackgroundColor
+        : AppColors.background;
+    final cardColor = isDark ? theme.colorScheme.surface : AppColors.white;
+    final borderColor = isDark
+        ? theme.colorScheme.outlineVariant
+        : AppColors.border;
+    final textPrimary = isDark
+        ? theme.colorScheme.onSurface
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? theme.colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+
     final filtered = _filteredRules;
+    final grouped = _groupedRules(filtered);
+    final entries = grouped.entries.toList();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: bgColor,
       appBar: AppBar(
         backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
         title: const Text('Règles de classification'),
         actions: [
+          IconButton(
+            tooltip: 'Nouvelle catégorie',
+            onPressed: _openAddCategoryDialog,
+            icon: const Icon(Icons.create_new_folder_outlined),
+          ),
           IconButton(
             tooltip: 'Restaurer les règles par défaut',
             onPressed: _restoreDefaults,
@@ -259,14 +420,14 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
                   color: AppColors.cyan,
                 ),
                 filled: true,
-                fillColor: AppColors.white,
+                fillColor: cardColor,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AppColors.border),
+                  borderSide: BorderSide(color: borderColor),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AppColors.border),
+                  borderSide: BorderSide(color: borderColor),
                 ),
               ),
             ),
@@ -276,95 +437,130 @@ class _RulesManagementScreenState extends State<RulesManagementScreen> {
                 ? const Center(
                     child: CircularProgressIndicator(color: AppColors.emerald),
                   )
-                : filtered.isEmpty
-                ? const Center(
+                : entries.isEmpty
+                ? Center(
                     child: Text(
                       'Aucune règle trouvée',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: textSecondary),
                     ),
                   )
-                : ListView.separated(
+                : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final item = filtered[index];
-                      final color = AppColors.fromHex(item.couleur);
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 18,
-                              backgroundColor: color.withValues(alpha: 0.14),
-                              child: Icon(
-                                iconFromName(item.icone),
-                                color: color,
-                                size: 18,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item.rule.motCle,
-                                    style: const TextStyle(
-                                      color: AppColors.textPrimary,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                  Text(
-                                    item.nomCategorie,
-                                    style: TextStyle(
-                                      color: color,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    switch (item.rule.origine) {
-                                      'defaut' => 'Règle par défaut',
-                                      'utilisateur' => 'Règle personnalisée',
-                                      'apprentissage' => 'Apprise après correction',
-                                      _ => 'Autre origine',
-                                    },
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 10,
-                                    ),
-                                  ),
+                    itemCount: entries.length,
+                    itemBuilder: (context, groupIndex) {
+                      final category = entries[groupIndex].key;
+                      final catRules = entries[groupIndex].value;
+                      final catColor = AppColors.fromHex(category.couleur);
 
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: cardColor,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 17,
+                                    backgroundColor: catColor.withValues(
+                                      alpha: 0.14,
+                                    ),
+                                    child: Icon(
+                                      iconFromName(category.icone),
+                                      color: catColor,
+                                      size: 18,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          category.nomCategorie,
+                                          style: TextStyle(
+                                            color: textPrimary,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${catRules.length} règle(s) · ${category.active ? 'Active' : 'Désactivée'}',
+                                          style: TextStyle(
+                                            color: textSecondary,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Switch(
+                                    value: category.active,
+                                    activeThumbColor: AppColors.emerald,
+                                    onChanged: (v) =>
+                                        _toggleCategoryActive(category, v),
+                                  ),
                                 ],
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Modifier',
-                              onPressed: () => _openRuleDialog(existing: item),
-                              icon: const Icon(
-                                Icons.edit_outlined,
-                                color: AppColors.electricBlue,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Supprimer',
-                              onPressed: () => _deleteRule(item),
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                color: AppColors.expense,
-                              ),
-                            ),
+                            if (catRules.isNotEmpty)
+                              Divider(height: 1, color: borderColor),
+                            ...catRules.map((item) {
+                              final originLabel = switch (item.rule.origine) {
+                                'defaut' => 'Règle par défaut',
+                                'utilisateur' => 'Règle personnalisée',
+                                'apprentissage' => 'Apprise après correction',
+                                _ => 'Autre origine',
+                              };
+                              return ListTile(
+                                dense: true,
+                                title: Text(
+                                  item.rule.motCle,
+                                  style: TextStyle(
+                                    color: textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  originLabel,
+                                  style: TextStyle(
+                                    color: textSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Modifier',
+                                      onPressed: () =>
+                                          _openRuleDialog(existing: item),
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        color: AppColors.electricBlue,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Supprimer',
+                                      onPressed: () => _deleteRule(item),
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        color: AppColors.expense,
+                                        size: 20,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
                           ],
                         ),
                       );

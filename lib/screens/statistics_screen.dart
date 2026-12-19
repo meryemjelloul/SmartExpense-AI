@@ -10,8 +10,8 @@ import '../utils/app_colors.dart';
 import '../utils/category_icons.dart';
 import '../utils/format.dart';
 
-/// Écran Statistiques : répartition par catégorie, évolution mensuelle
-/// et dépenses quotidiennes calculées depuis SQLite.
+/// Écran Statistiques : répartition par catégorie, catégorie dominante,
+/// comparaison entre périodes et évolution mensuelle depuis SQLite.
 class StatisticsScreen extends StatefulWidget {
   const StatisticsScreen({super.key});
 
@@ -71,20 +71,55 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return labels[(m - 1).clamp(0, 11)];
   }
 
+  Color _bgColor(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.scaffoldBackgroundColor
+        : AppColors.background;
+  }
+
+  Color _cardColor(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.colorScheme.surface
+        : AppColors.white;
+  }
+
+  Color _borderColor(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.colorScheme.outlineVariant
+        : AppColors.border;
+  }
+
+  Color _primaryText(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurface
+        : AppColors.textPrimary;
+  }
+
+  Color _secondaryText(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = _data;
     if (d == null) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(
+      return Scaffold(
+        backgroundColor: _bgColor(context),
+        body: const Center(
           child: CircularProgressIndicator(color: AppColors.emerald),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: _bgColor(context),
       body: RefreshIndicator(
         color: AppColors.emerald,
         onRefresh: _loadData,
@@ -98,21 +133,29 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildKpiGrid(d),
-                  const SizedBox(height: 16),
-                  if (d.expenseCount == 0)
-                    _buildEmptyState()
-                  else ...[
-                    _buildCategoryPieCard(d),
+                  _buildKpiGrid(context, d),
+                  if (d.period == StatisticsPeriod.month) ...[
                     const SizedBox(height: 16),
-                    _buildCategoryBreakdownCard(d),
+                    _buildPeriodComparisonCard(context, d),
                   ],
                   const SizedBox(height: 16),
-                  _buildMonthlyTrendCard(d),
+                  if (d.expenseCount == 0)
+                    _buildEmptyState(context)
+                  else ...[
+                    if (d.dominantCategory != null) ...[
+                      _buildDominantCategoryCard(context, d.dominantCategory!),
+                      const SizedBox(height: 16),
+                    ],
+                    _buildCategoryPieCard(context, d),
+                    const SizedBox(height: 16),
+                    _buildCategoryBreakdownCard(context, d),
+                  ],
+                  const SizedBox(height: 16),
+                  _buildMonthlyTrendCard(context, d),
                   if (d.period == StatisticsPeriod.month &&
                       d.dailySpending.isNotEmpty) ...[
                     const SizedBox(height: 16),
-                    _buildDailySpendingCard(d),
+                    _buildDailySpendingCard(context, d),
                   ],
                 ],
               ),
@@ -264,10 +307,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildKpiGrid(StatisticsData d) {
+  Widget _buildKpiGrid(BuildContext context, StatisticsData d) {
     final variation = d.variationVsPreviousMonth;
     String? deltaLabel;
-    Color deltaColor = AppColors.textSecondary;
+    Color deltaColor = _secondaryText(context);
     if (d.period == StatisticsPeriod.month && variation != null) {
       final sign = variation >= 0 ? '+' : '';
       deltaLabel = '$sign${variation.toStringAsFixed(0)}% vs mois préc.';
@@ -280,22 +323,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           children: [
             Expanded(
               child: _kpiCard(
+                context,
                 title: 'Total dépensé',
                 value: formatMad(d.totalDepenses),
                 subtitle: deltaLabel,
                 subtitleColor: deltaColor,
                 icon: Icons.account_balance_wallet_rounded,
-                iconColor: AppColors.navy,
+                iconColor: AppColors.electricBlue,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _kpiCard(
+                context,
                 title: 'Transactions',
                 value: '${d.expenseCount}',
                 subtitle: d.period == StatisticsPeriod.month
                     ? monthLabel(d.selectedMonth)
                     : 'Sur 6 mois',
+                subtitleColor: _secondaryText(context),
                 icon: Icons.receipt_long_rounded,
                 iconColor: AppColors.cyan,
               ),
@@ -307,15 +353,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           children: [
             Expanded(
               child: _kpiCard(
+                context,
                 title: 'Dépense moyenne',
                 value: formatMad(d.averageExpense),
                 icon: Icons.analytics_outlined,
-                iconColor: AppColors.electricBlue,
+                iconColor: AppColors.emerald,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _kpiCard(
+                context,
                 title: 'Plus grosse dépense',
                 value: formatMad(d.maxExpense),
                 icon: Icons.trending_up_rounded,
@@ -328,20 +376,21 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _kpiCard({
+  Widget _kpiCard(
+    BuildContext context, {
     required String title,
     required String value,
     String? subtitle,
-    Color subtitleColor = AppColors.textSecondary,
+    Color? subtitleColor,
     required IconData icon,
     required Color iconColor,
   }) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: _cardColor(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: _borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,8 +411,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: _secondaryText(context),
                     fontSize: 12,
                   ),
                 ),
@@ -373,8 +422,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           const SizedBox(height: 10),
           Text(
             value,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: _primaryText(context),
               fontSize: 17,
               fontWeight: FontWeight.bold,
             ),
@@ -384,7 +433,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             Text(
               subtitle,
               style: TextStyle(
-                color: subtitleColor,
+                color: subtitleColor ?? _secondaryText(context),
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
@@ -395,43 +444,181 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildPeriodComparisonCard(BuildContext context, StatisticsData d) {
+    final prevMonth = BudgetService.shiftMonth(d.selectedMonth, -1);
+    final diff = d.differenceVsPreviousMonth;
+    final variation = d.variationVsPreviousMonth;
+    final String summary;
+    final Color badgeColor;
+
+    if (d.previousMonthTotal <= 0 && d.totalDepenses <= 0) {
+      summary = 'Aucune dépense sur les deux périodes comparées.';
+      badgeColor = _secondaryText(context);
+    } else if (d.previousMonthTotal <= 0) {
+      summary =
+          'Aucune dépense enregistrée en ${monthLabel(prevMonth)} pour comparer.';
+      badgeColor = AppColors.cyan;
+    } else {
+      final sign = diff >= 0 ? '+' : '-';
+      final pct = variation == null
+          ? ''
+          : ' (${variation >= 0 ? '+' : ''}${variation.toStringAsFixed(1)}%)';
+      summary =
+          '$sign${formatMad(diff.abs())}$pct par rapport à ${monthLabel(prevMonth)} (${formatMad(d.previousMonthTotal)}).';
+      badgeColor = diff > 0 ? AppColors.expense : AppColors.success;
+    }
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        color: _cardColor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _borderColor(context)),
       ),
-      child: const Column(
+      child: Row(
         children: [
-          Icon(
-            Icons.pie_chart_outline_rounded,
-            color: AppColors.cyan,
-            size: 44,
-          ),
-          SizedBox(height: 10),
-          Text(
-            'Aucune dépense sur cette période',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
             ),
+            child: Icon(Icons.compare_arrows_rounded, color: badgeColor),
           ),
-          SizedBox(height: 4),
-          Text(
-            'Ajoutez des dépenses ou sélectionnez un autre mois.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Comparaison entre périodes',
+                  style: TextStyle(
+                    color: _primaryText(context),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  summary,
+                  style: TextStyle(
+                    color: _secondaryText(context),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCategoryPieCard(StatisticsData d) {
+  Widget _buildDominantCategoryCard(BuildContext context, CategoryStat top) {
+    final color = AppColors.fromHex(top.couleur);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: _cardColor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: color.withValues(alpha: 0.15),
+            child: Icon(iconFromName(top.icone), color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Catégorie la plus coûteuse',
+                  style: TextStyle(
+                    color: _secondaryText(context),
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  top.nomCategorie,
+                  style: TextStyle(
+                    color: _primaryText(context),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                formatMad(top.total),
+                style: TextStyle(
+                  color: _primaryText(context),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+              Text(
+                '${top.percentage.toStringAsFixed(1)}%',
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: _cardColor(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.pie_chart_outline_rounded,
+            color: AppColors.cyan,
+            size: 44,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Aucune dépense sur cette période',
+            style: TextStyle(
+              color: _primaryText(context),
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Ajoutez des dépenses ou sélectionnez un autre mois.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _secondaryText(context), fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryPieCard(BuildContext context, StatisticsData d) {
     final stats = d.categoryStats;
     final touched = _touchedPieIndex >= 0 && _touchedPieIndex < stats.length
         ? stats[_touchedPieIndex]
@@ -440,17 +627,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: _cardColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: _borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Répartition par catégorie',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: _primaryText(context),
               fontSize: 16,
               fontWeight: FontWeight.bold,
             ),
@@ -506,16 +693,16 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   children: [
                     Text(
                       touched?.nomCategorie ?? 'Total',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: _secondaryText(context),
                         fontSize: 12,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       formatMad(touched?.total ?? d.totalDepenses),
-                      style: const TextStyle(
-                        color: AppColors.navy,
+                      style: TextStyle(
+                        color: _primaryText(context),
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -530,21 +717,21 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildCategoryBreakdownCard(StatisticsData d) {
+  Widget _buildCategoryBreakdownCard(BuildContext context, StatisticsData d) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: _cardColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: _borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Détail par catégorie',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: _primaryText(context),
               fontSize: 16,
               fontWeight: FontWeight.bold,
             ),
@@ -575,16 +762,16 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           children: [
                             Text(
                               stat.nomCategorie,
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
+                              style: TextStyle(
+                                color: _primaryText(context),
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,
                               ),
                             ),
                             Text(
                               '${stat.count} dépense(s)',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: _secondaryText(context),
                                 fontSize: 11,
                               ),
                             ),
@@ -596,8 +783,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         children: [
                           Text(
                             formatMad(stat.total),
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: _primaryText(context),
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                             ),
@@ -620,7 +807,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     child: LinearProgressIndicator(
                       value: ratio,
                       minHeight: 7,
-                      backgroundColor: AppColors.border,
+                      backgroundColor: _borderColor(context),
                       valueColor: AlwaysStoppedAnimation(color),
                     ),
                   ),
@@ -633,7 +820,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildMonthlyTrendCard(StatisticsData d) {
+  Widget _buildMonthlyTrendCard(BuildContext context, StatisticsData d) {
     final points = d.monthlyTrend;
     double maxY = 100;
     for (final p in points) {
@@ -647,25 +834,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: _cardColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: _borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Évolution sur 6 mois',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: _primaryText(context),
               fontSize: 16,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Dépenses réelles (bleu) vs budget mensuel (vert)',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            style: TextStyle(color: _secondaryText(context), fontSize: 12),
           ),
           const SizedBox(height: 18),
           SizedBox(
@@ -676,8 +863,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) =>
-                      const FlLine(color: AppColors.border, strokeWidth: 1),
+                  getDrawingHorizontalLine: (_) => FlLine(
+                    color: _borderColor(context),
+                    strokeWidth: 1,
+                  ),
                 ),
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
@@ -695,8 +884,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         meta: meta,
                         child: Text(
                           value.toInt().toString(),
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: _secondaryText(context),
                             fontSize: 10,
                           ),
                         ),
@@ -715,8 +904,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           meta: meta,
                           child: Text(
                             _shortMonth(points[idx].mois),
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: _secondaryText(context),
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
@@ -760,7 +949,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildDailySpendingCard(StatisticsData d) {
+  Widget _buildDailySpendingCard(BuildContext context, StatisticsData d) {
     final points = d.dailySpending;
     double maxY = 50;
     for (final p in points) {
@@ -771,17 +960,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: _cardColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: _borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Dépenses par jour · ${monthLabel(d.selectedMonth)}',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: _primaryText(context),
               fontSize: 16,
               fontWeight: FontWeight.bold,
             ),
@@ -795,8 +984,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) =>
-                      const FlLine(color: AppColors.border, strokeWidth: 1),
+                  getDrawingHorizontalLine: (_) => FlLine(
+                    color: _borderColor(context),
+                    strokeWidth: 1,
+                  ),
                 ),
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
@@ -814,8 +1005,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         meta: meta,
                         child: Text(
                           value.toInt().toString(),
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: _secondaryText(context),
                             fontSize: 10,
                           ),
                         ),
@@ -834,8 +1025,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           meta: meta,
                           child: Text(
                             '${points[idx].day}',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: _secondaryText(context),
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
                             ),

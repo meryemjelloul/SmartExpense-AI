@@ -18,10 +18,15 @@ class DatabaseHelper {
   Future<Database>? _opening;
   String? _overridePath;
 
-  Future<void> _insertDefaultRules(Database db) async {
+  Future<void> _insertRulesList(
+    Database db,
+    List<Map<String, String>> rules,
+  ) async {
     final batch = db.batch();
 
-    for (final rule in initialCategoryRules) {
+    for (final rule in rules) {
+      final keyword = rule['mot_cle']!;
+      final category = rule['categorie']!;
       batch.rawInsert(
         '''
       INSERT OR IGNORE INTO regles_categorisation
@@ -35,12 +40,15 @@ class DatabaseHelper {
           WHERE mot_cle = ?
         )
       ''',
-        [rule['mot_cle'], rule['categorie'], rule['mot_cle']],
+        [keyword, category, keyword],
       );
     }
 
     await batch.commit(noResult: true);
   }
+
+  Future<void> _insertDefaultRules(Database db) =>
+      _insertRulesList(db, initialCategoryRules);
 
   /// Permet d'isoler la base de données dans les tests unitaires/widgets.
   @visibleForTesting
@@ -80,7 +88,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 5,
+      version: 7,
       onUpgrade: (db, oldVersion, newVersion) async {
         // Migration version 1 -> 2
         if (oldVersion < 2) {
@@ -105,20 +113,6 @@ class DatabaseHelper {
           SELECT 'medicament', id_categorie
           FROM categories WHERE nom_categorie = 'Santé'
         ''');
-
-          await db.execute('''
-          CREATE TABLE IF NOT EXISTS classification_examples (
-            id_example INTEGER PRIMARY KEY AUTOINCREMENT,
-            description TEXT NOT NULL,
-            normalized_text TEXT NOT NULL,
-            id_categorie INTEGER NOT NULL,
-            source TEXT NOT NULL DEFAULT 'user_correction',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (id_categorie)
-              REFERENCES categories(id_categorie)
-              ON UPDATE CASCADE ON DELETE RESTRICT
-          )
-        ''');
         }
 
         // Migration version 3 -> 4 :
@@ -134,28 +128,20 @@ class DatabaseHelper {
             ('Soins personnels','spa','#F97316',1),
             ('Famille','family_restroom','#14B8A6',1)
         ''');
-
-          await db.execute('''
-          CREATE TABLE IF NOT EXISTS classification_examples (
-            id_example INTEGER PRIMARY KEY AUTOINCREMENT,
-            description TEXT NOT NULL,
-            normalized_text TEXT NOT NULL,
-            id_categorie INTEGER NOT NULL,
-            source TEXT NOT NULL DEFAULT 'user_correction',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (id_categorie)
-              REFERENCES categories(id_categorie)
-              ON UPDATE CASCADE ON DELETE RESTRICT
-          )
-        ''');
         }
 
         // Migration version 4 -> 5.
         if (oldVersion < 5) {
-          await db.execute('''
-          ALTER TABLE regles_categorisation
-          ADD COLUMN origine TEXT NOT NULL DEFAULT 'defaut'
-        ''');
+          final cols = await db.rawQuery(
+            'PRAGMA table_info(regles_categorisation)',
+          );
+          final hasOrigin = cols.any((c) => c['name'] == 'origine');
+          if (!hasOrigin) {
+            await db.execute('''
+            ALTER TABLE regles_categorisation
+            ADD COLUMN origine TEXT NOT NULL DEFAULT 'defaut'
+          ''');
+          }
 
           await db.execute('''
           CREATE TABLE IF NOT EXISTS regles_supprimees (
@@ -166,6 +152,68 @@ class DatabaseHelper {
         ''');
 
           await _insertDefaultRules(db);
+        }
+
+        // Migration version 5 -> 6 : exemples_classification + règles v6.
+        if (oldVersion < 6) {
+          await db.execute('''
+          CREATE TABLE IF NOT EXISTS exemples_classification (
+            id_exemple INTEGER PRIMARY KEY AUTOINCREMENT,
+            description TEXT NOT NULL,
+            texte_normalise TEXT NOT NULL,
+            id_categorie INTEGER NOT NULL,
+            source TEXT NOT NULL DEFAULT 'correction_utilisateur',
+            date_creation TEXT NOT NULL,
+            FOREIGN KEY (id_categorie)
+              REFERENCES categories(id_categorie)
+              ON UPDATE CASCADE ON DELETE RESTRICT
+          )
+        ''');
+
+          final legacyTables = await db.rawQuery('''
+          SELECT name FROM sqlite_master
+          WHERE type = 'table' AND name = 'classification_examples'
+        ''');
+          if (legacyTables.isNotEmpty) {
+            await db.execute('''
+            INSERT INTO exemples_classification
+              (description, texte_normalise, id_categorie, source, date_creation)
+            SELECT description, normalized_text, id_categorie, source, created_at
+            FROM classification_examples
+          ''');
+            await db.execute('DROP TABLE classification_examples');
+          }
+
+          await db.execute('''
+          INSERT OR IGNORE INTO categories
+            (nom_categorie, icone, couleur, active)
+          VALUES
+            ('Transport','directions_bus','#2878F0',1),
+            ('Alimentation','restaurant','#F5A623',1),
+            ('Études','school','#08B9D5',1),
+            ('Logement','home','#00CFA5',1),
+            ('Santé','medical_services','#F45B69',1),
+            ('Loisirs','sports_esports','#8B5CF6',1),
+            ('Shopping','shopping_bag','#EC4899',1),
+            ('Factures et services','receipt_long','#0EA5E9',1),
+            ('Abonnements','subscriptions','#8B5CF6',1),
+            ('Soins personnels','spa','#F97316',1),
+            ('Famille','family_restroom','#14B8A6',1),
+            ('Autres','category','#718096',1)
+        ''');
+
+          await _insertRulesList(db, v6MigrationRules);
+        }
+
+        // Migration version 6 -> 7 : retire la règle par défaut trop générique
+        // 'facture' et ajoute les règles composées associées.
+        if (oldVersion < 7) {
+          await db.delete(
+            'regles_categorisation',
+            where: 'mot_cle = ? AND origine = ?',
+            whereArgs: ['facture', 'defaut'],
+          );
+          await _insertRulesList(db, v6MigrationRules);
         }
       },
       onConfigure: (db) async {
@@ -225,13 +273,26 @@ class DatabaseHelper {
     ''');
 
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS exemples_classification (
+        id_exemple INTEGER PRIMARY KEY AUTOINCREMENT,
+        description TEXT NOT NULL,
+        texte_normalise TEXT NOT NULL,
+        id_categorie INTEGER NOT NULL,
+        source TEXT NOT NULL DEFAULT 'correction_utilisateur',
+        date_creation TEXT NOT NULL,
+        FOREIGN KEY (id_categorie)
+          REFERENCES categories(id_categorie)
+          ON UPDATE CASCADE ON DELETE RESTRICT
+      )
+    ''');
+
+    await db.execute('''
       INSERT OR IGNORE INTO categories (nom_categorie, icone, couleur, active) VALUES
       ('Transport','directions_bus','#2878F0',1),
       ('Alimentation','restaurant','#F5A623',1),
       ('Études','school','#08B9D5',1),
       ('Logement','home','#00CFA5',1),
       ('Santé','medical_services','#F45B69',1),
-      ('Loisirs','sports_esports','#8B5CF6',1),
       ('Loisirs','sports_esports','#8B5CF6',1),
       ('Shopping','shopping_bag','#EC4899',1),
       ('Factures et services','receipt_long','#0EA5E9',1),
@@ -243,34 +304,6 @@ class DatabaseHelper {
     await db.execute('''
       INSERT OR IGNORE INTO budgets (mois, montant_limite) VALUES
       ('2026-12',1500),('2027-01',1800),('2027-02',1600)''');
-
-    await db.execute(
-      '''
-      INSERT OR IGNORE INTO regles_categorisation (mot_cle, id_categorie) VALUES
-      ('taxi',(SELECT id_categorie FROM categories WHERE nom_categorie='Transport')),
-      ('bus',(SELECT id_categorie FROM categories WHERE nom_categorie='Transport')),
-      ('train',(SELECT id_categorie FROM categories WHERE nom_categorie='Transport')),
-      ('restaurant',(SELECT id_categorie FROM categories WHERE nom_categorie='Alimentation')),
-      ('cafe',(SELECT id_categorie FROM categories WHERE nom_categorie='Alimentation')),
-      ('buvette',(SELECT id_categorie FROM categories WHERE nom_categorie='Alimentation')),
-      ('livre',(SELECT id_categorie FROM categories WHERE nom_categorie='Études')),
-      ('cahier',(SELECT id_categorie FROM categories WHERE nom_categorie='Études')),
-      ('carnet',(SELECT id_categorie FROM categories WHERE nom_categorie='Études')),
-      ('stylo',(SELECT id_categorie FROM categories WHERE nom_categorie='Études')),
-      ('crayon',(SELECT id_categorie FROM categories WHERE nom_categorie='Études')),
-      ('feuilles',(SELECT id_categorie FROM categories WHERE nom_categorie='Études')),
-      ('cours',(SELECT id_categorie FROM categories WHERE nom_categorie='Études')),
-      ('pharmacie',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('medicament',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('médicament',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('médicaments',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('medecin',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('médecin',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('hopital',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('hôpital',(SELECT id_categorie FROM categories WHERE nom_categorie='Santé')),
-      ('jeux',(SELECT id_categorie FROM categories WHERE nom_categorie='Loisirs')),
-      ('cinema',(SELECT id_categorie FROM categories WHERE nom_categorie='Loisirs'))''',
-    );
 
     await db.execute(
       '''
